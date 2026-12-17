@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   CodePipeline and CodeBuild projects (verify, deploy) for the ironbear-agentcore gateway stack
   (agentcore/template.yaml). The pipeline validates the SAM template, then deploys the stack and its
-  nested AgentCoreGatewayStack and GatewayLogsStack. Deploy with codepipeline/samconfig.toml
+  nested AgentCoreGatewayStack, GatewayLogsStack, Ecr<app>Stack (one per app) and ArtifactsBucketStack. Deploy with codepipeline/samconfig.toml
   (see samconfig.toml.example)
 
 Parameters:
@@ -46,6 +46,14 @@ Parameters:
     Type: Number
     Default: 30
     Description: LogRetentionInDays parameter of the app stack.
+  AppRepositories:
+    Type: String
+    Default: nanobanana
+    Description: AppRepositories parameter of the app stack (comma-separated app names, one ECR repository each).
+  ArtifactRetentionDays:
+    Type: Number
+    Default: 7
+    Description: ArtifactRetentionDays parameter of the app stack.
   GitHubBranch:
     Type: String
     Description: >-
@@ -220,11 +228,16 @@ Resources:
                   # stacks that share the prefix, such as this pipeline's own stack.
                   - !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StackName}-AgentCoreGatewayStack-*/*"
                   - !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StackName}-GatewayLogsStack-*/*"
+                  - !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StackName}-Ecr*Stack-*/*"
+                  - !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StackName}-ArtifactsBucketStack-*/*"
               - Effect: Allow
                 Action:
                   - cloudformation:CreateChangeSet
                   - cloudformation:DescribeChangeSet
-                Resource: !Sub "arn:aws:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31"
+                Resource:
+                  - !Sub "arn:aws:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31"
+                  # agentcore/template.yaml uses Fn::ForEach
+                  - !Sub "arn:aws:cloudformation:${AWS::Region}:aws:transform/LanguageExtensions"
               - Effect: Allow
                 Action: iam:PassRole
                 Resource: !Ref CfnDeployRoleArn
@@ -319,6 +332,10 @@ Resources:
             Value: !Ref PolicyEngineMode
           - Name: LOG_RETENTION_IN_DAYS
             Value: !Ref LogRetentionInDays
+          - Name: APP_REPOSITORIES
+            Value: !Ref AppRepositories
+          - Name: ARTIFACT_RETENTION_DAYS
+            Value: !Ref ArtifactRetentionDays
       Source:
         Type: CODEPIPELINE
         BuildSpec: codepipeline/infrastructure/buildspec/deploy.yml

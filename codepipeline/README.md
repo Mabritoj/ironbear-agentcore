@@ -1,7 +1,7 @@
 # ironbear-agentcore CodePipeline - setup runbook
 
-CodePipeline (V2) that validates and deploys the SAM stack in `agentcore/` (the AgentCore Gateway and
-its log delivery).
+CodePipeline (V2) that validates and deploys the SAM stack in `agentcore/` (the AgentCore Gateway, its log
+delivery, and the shared ECR repositories and artifacts bucket).
 
 ```
 Source (GitHub) -> Verify -> Approve -> Deploy
@@ -15,7 +15,7 @@ Source (GitHub) -> Verify -> Approve -> Deploy
 
 `agentcore/samconfig.toml` is gitignored, so the pipeline passes every `sam deploy` setting explicitly from
 the pipeline stack's parameters (`StackName`, `GatewayName`, `CognitoDiscoveryUrl`, `CognitoClientId`,
-`PolicyEngineMode`, `LogRetentionInDays`, `SamArtifactsBucketName`, `CfnDeployRoleArn`). Keep them in line
+`PolicyEngineMode`, `LogRetentionInDays`, `AppRepositories`, `ArtifactRetentionDays`, `SamArtifactsBucketName`, `CfnDeployRoleArn`). Keep them in line
 with your local `agentcore/samconfig.toml`.
 
 ## Prerequisites

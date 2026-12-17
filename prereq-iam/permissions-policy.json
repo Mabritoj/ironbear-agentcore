@@ -22,7 +22,9 @@
       "Resource": [
         "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<STACK_NAME>/*",
         "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<STACK_NAME>-AgentCoreGatewayStack-*/*",
-        "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<STACK_NAME>-GatewayLogsStack-*/*"
+        "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<STACK_NAME>-GatewayLogsStack-*/*",
+        "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<STACK_NAME>-Ecr*Stack-*/*",
+        "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<STACK_NAME>-ArtifactsBucketStack-*/*"
       ]
     },
     {
@@ -41,7 +43,10 @@
         "cloudformation:CreateChangeSet",
         "cloudformation:DescribeChangeSet"
       ],
-      "Resource": "arn:aws:cloudformation:<REGION>:aws:transform/Serverless-2016-10-31"
+      "Resource": [
+        "arn:aws:cloudformation:<REGION>:aws:transform/Serverless-2016-10-31",
+        "arn:aws:cloudformation:<REGION>:aws:transform/LanguageExtensions"
+      ]
     },
     {
       "Sid": "AgentCorePassRoleToNestedStacks",
@@ -135,6 +140,50 @@
         "logs:DescribeDeliveryDestinations"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "AgentCoreEcrRepositories",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:CreateRepository",
+        "ecr:DeleteRepository",
+        "ecr:DescribeRepositories",
+        "ecr:PutLifecyclePolicy",
+        "ecr:GetLifecyclePolicy",
+        "ecr:DeleteLifecyclePolicy",
+        "ecr:PutImageScanningConfiguration",
+        "ecr:PutImageTagMutability",
+        "ecr:ListImages",
+        "ecr:BatchDeleteImage",
+        "ecr:TagResource",
+        "ecr:UntagResource",
+        "ecr:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:ecr:<REGION>:<ACCOUNT_ID>:repository/ironbear-agentcore/*"
+    },
+    {
+      "Sid": "AgentCoreArtifactsBucket",
+      "Effect": "Allow",
+      "Action": [
+        "s3:CreateBucket",
+        "s3:DeleteBucket",
+        "s3:ListBucket",
+        "s3:GetBucketLocation",
+        "s3:PutEncryptionConfiguration",
+        "s3:GetEncryptionConfiguration",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:PutBucketOwnershipControls",
+        "s3:GetBucketOwnershipControls",
+        "s3:PutLifecycleConfiguration",
+        "s3:GetLifecycleConfiguration",
+        "s3:PutBucketPolicy",
+        "s3:GetBucketPolicy",
+        "s3:DeleteBucketPolicy",
+        "s3:PutBucketTagging",
+        "s3:GetBucketTagging"
+      ],
+      "Resource": "arn:aws:s3:::ironbear-agentcore-artifacts-<ACCOUNT_ID>"
     },
     {
       "Sid": "PipelineSamArtifactsBucketRead",

@@ -41,8 +41,8 @@ Substitute every `<PLACEHOLDER>` in both files before use:
 
 ## Scope notes
 
-**Nested stacks need their own ARN entries.** The app stack declares `AgentCoreGatewayStack` and
-`GatewayLogsStack`, which CloudFormation names `{parent}-{logicalId}-{random}`.
+**Nested stacks need their own ARN entries.** The app stack declares `AgentCoreGatewayStack`,
+`GatewayLogsStack`, `Ecr<app>Stack` (one per `AppRepositories` entry) and `ArtifactsBucketStack`, which CloudFormation names `{parent}-{logicalId}-{random}`.
 They are listed individually rather than as `<STACK_NAME>-*`, which would also match the pipeline's own
 stack if it shares the prefix.
 
@@ -76,6 +76,10 @@ aws iam get-role --role-name <CFN_DEPLOY_ROLE_NAME> --query Role.Arn --output te
 ```
 
 Put the resulting ARN in `codepipeline/samconfig.toml` as `CfnDeployRoleArn=<arn>`.
+
+**ECR and the artifacts bucket.** `AgentCoreEcrRepositories` is scoped to `repository/ironbear-agentcore/*` and
+`AgentCoreArtifactsBucket` to the one bucket name. The app template uses `Fn::ForEach`, so the role also needs
+`CreateChangeSet` on the `AWS::LanguageExtensions` transform.
 
 ## Updating permissions later
 

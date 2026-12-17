@@ -14,6 +14,8 @@ parameter_overrides = [
   "CognitoClientId=<cognito-app-client-id>",
   "PolicyEngineMode=LOG_ONLY",
   "LogRetentionInDays=30",
+  "AppRepositories=nanobanana",
+  "ArtifactRetentionDays=7",
 ]
 tags = [
   "BACKUP=ironbear-agentcore",
