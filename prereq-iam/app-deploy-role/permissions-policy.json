@@ -52,7 +52,7 @@
       "Sid": "AgentCorePassRoleToNestedStacks",
       "Effect": "Allow",
       "Action": "iam:PassRole",
-      "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/<CFN_DEPLOY_ROLE_NAME>"
+      "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/<APP_DEPLOY_ROLE_NAME>"
     },
     {
       "Sid": "AgentCoreGatewayRole",
@@ -184,136 +184,6 @@
         "s3:GetBucketTagging"
       ],
       "Resource": "arn:aws:s3:::ironbear-agentcore-artifacts-<ACCOUNT_ID>"
-    },
-    {
-      "Sid": "PipelineSamArtifactsBucketRead",
-      "Effect": "Allow",
-      "Action": [
-        "s3:GetObject",
-        "s3:GetObjectVersion"
-      ],
-      "Resource": "arn:aws:s3:::<SAM_ARTIFACTS_BUCKET>/<PIPELINE_STACK_NAME>/*"
-    },
-    {
-      "Sid": "PipelineArtifactBucket",
-      "Effect": "Allow",
-      "Action": [
-        "s3:CreateBucket",
-        "s3:DeleteBucket",
-        "s3:ListBucket",
-        "s3:GetBucketLocation",
-        "s3:PutBucketVersioning",
-        "s3:GetBucketVersioning",
-        "s3:PutEncryptionConfiguration",
-        "s3:GetEncryptionConfiguration",
-        "s3:PutBucketPublicAccessBlock",
-        "s3:GetBucketPublicAccessBlock",
-        "s3:PutLifecycleConfiguration",
-        "s3:GetLifecycleConfiguration",
-        "s3:PutBucketTagging",
-        "s3:GetBucketTagging"
-      ],
-      "Resource": "arn:aws:s3:::<PROJECT_SHORT_NAME>-pipeline-artifacts-<ACCOUNT_ID>"
-    },
-    {
-      "Sid": "PipelineRoles",
-      "Effect": "Allow",
-      "Action": [
-        "iam:CreateRole",
-        "iam:DeleteRole",
-        "iam:GetRole",
-        "iam:UpdateAssumeRolePolicy",
-        "iam:PutRolePolicy",
-        "iam:GetRolePolicy",
-        "iam:DeleteRolePolicy",
-        "iam:ListRolePolicies",
-        "iam:ListAttachedRolePolicies",
-        "iam:TagRole",
-        "iam:UntagRole"
-      ],
-      "Resource": [
-        "arn:aws:iam::<ACCOUNT_ID>:role/<PROJECT_SHORT_NAME>-codebuild",
-        "arn:aws:iam::<ACCOUNT_ID>:role/<PROJECT_SHORT_NAME>-codebuild-deploy",
-        "arn:aws:iam::<ACCOUNT_ID>:role/<PROJECT_SHORT_NAME>-pipeline"
-      ]
-    },
-    {
-      "Sid": "PipelinePassCodeBuildRoles",
-      "Effect": "Allow",
-      "Action": "iam:PassRole",
-      "Resource": [
-        "arn:aws:iam::<ACCOUNT_ID>:role/<PROJECT_SHORT_NAME>-codebuild",
-        "arn:aws:iam::<ACCOUNT_ID>:role/<PROJECT_SHORT_NAME>-codebuild-deploy"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "iam:PassedToService": "codebuild.amazonaws.com"
-        }
-      }
-    },
-    {
-      "Sid": "PipelinePassPipelineRole",
-      "Effect": "Allow",
-      "Action": "iam:PassRole",
-      "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/<PROJECT_SHORT_NAME>-pipeline",
-      "Condition": {
-        "StringEquals": {
-          "iam:PassedToService": "codepipeline.amazonaws.com"
-        }
-      }
-    },
-    {
-      "Sid": "PipelineCodeBuildProjects",
-      "Effect": "Allow",
-      "Action": [
-        "codebuild:CreateProject",
-        "codebuild:UpdateProject",
-        "codebuild:DeleteProject",
-        "codebuild:BatchGetProjects"
-      ],
-      "Resource": "arn:aws:codebuild:<REGION>:<ACCOUNT_ID>:project/<PROJECT_SHORT_NAME>-*"
-    },
-    {
-      "Sid": "PipelineCodePipeline",
-      "Effect": "Allow",
-      "Action": [
-        "codepipeline:CreatePipeline",
-        "codepipeline:UpdatePipeline",
-        "codepipeline:DeletePipeline",
-        "codepipeline:GetPipeline",
-        "codepipeline:TagResource",
-        "codepipeline:UntagResource",
-        "codepipeline:ListTagsForResource"
-      ],
-      "Resource": [
-        "arn:aws:codepipeline:<REGION>:<ACCOUNT_ID>:<PROJECT_SHORT_NAME>",
-        "arn:aws:codepipeline:<REGION>:<ACCOUNT_ID>:<PROJECT_SHORT_NAME>/*"
-      ]
-    },
-    {
-      "Sid": "PipelinePassGitHubConnection",
-      "Effect": "Allow",
-      "Action": [
-        "codeconnections:PassConnection",
-        "codeconnections:GetConnection",
-        "codestar-connections:PassConnection",
-        "codestar-connections:GetConnection"
-      ],
-      "Resource": "<GITHUB_CONNECTION_ARN>"
-    },
-    {
-      "Sid": "PipelineCodeBuildLogGroup",
-      "Effect": "Allow",
-      "Action": [
-        "logs:CreateLogGroup",
-        "logs:DeleteLogGroup",
-        "logs:PutRetentionPolicy",
-        "logs:DeleteRetentionPolicy",
-        "logs:TagResource",
-        "logs:UntagResource",
-        "logs:ListTagsForResource"
-      ],
-      "Resource": "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/aws/codebuild/<PROJECT_SHORT_NAME>*"
     }
   ]
 }

@@ -26,10 +26,15 @@ with your local `agentcore/samconfig.toml`.
 - An existing SAM package bucket (`SamArtifactsBucketName`).
 - An existing Cognito user pool and app client for the gateway's JWT auth.
 
-## Step 1 - Create the CloudFormation execution role
+## Step 1 - Create the CloudFormation execution roles
 
-Create the out-of-band role the pipeline passes to `sam deploy --role-arn`. See
-[`prereq-iam/README.md`](../prereq-iam/README.md) for the placeholder table and why this role is made by hand.
+Create the two out-of-band roles in [`prereq-iam/`](../prereq-iam/README.md), which also has the placeholder
+table and explains why they are made by hand:
+
+- **App deploy role** (`prereq-iam/app-deploy-role`): the Deploy stage passes it to `sam deploy --role-arn`
+  for the app stack. Its ARN goes in `CfnDeployRoleArn`.
+- **Pipeline deploy role** (`prereq-iam/pipeline-deploy-role`): used when you deploy this pipeline stack
+  yourself. Its ARN goes in `role_arn` in `codepipeline/samconfig.toml`.
 
 ## Step 2 - Fill in `samconfig.toml`
 
@@ -71,8 +76,9 @@ import.
   on `start-pipeline-execution` or "Release change".
 - Flip `PolicyEngineMode` to `ENFORCE` by changing the pipeline stack parameter and redeploying it, then
   re-running the pipeline.
-- If a deploy fails on a permission, the stack event names the action. Add it to the execution role
-  (`prereq-iam/permissions-policy.json`) by hand.
+- If a deploy fails on a permission, the stack event names the action. Add it by hand to the role for that
+  stack: `prereq-iam/app-deploy-role/permissions-policy.json` for the app stack,
+  `prereq-iam/pipeline-deploy-role/permissions-policy.json` for this pipeline stack.
 
 ## Teardown
 
@@ -82,5 +88,5 @@ aws cloudformation delete-stack --stack-name ironbear-agentcore-pipeline --regio
 
 The artifact bucket and the CodeBuild log group are `DeletionPolicy: Retain` and survive on purpose.
 The app stack (`ironbear-agentcore`) is separate; remove it with `sam delete`, after any consumer stacks
-that import its exports. The execution role is out-of-band; delete it by hand with
-`aws iam delete-role-policy` and `aws iam delete-role`.
+that import its exports. The two execution roles are out-of-band; delete them by hand with
+`aws iam delete-role-policy` and `aws iam delete-role`, after the stacks that use them are gone.

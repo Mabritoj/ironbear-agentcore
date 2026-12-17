@@ -18,7 +18,7 @@ confirm_changeset = true
 s3_bucket = "<YOUR_SAM_DEPLOYMENTS_BUCKET>"
 s3_prefix = "ironbear-agentcore-pipeline"
 region = "us-east-1"
-role_arn = "<cfn-execution-role-arn>"
+role_arn = "<pipeline-deploy-role-arn>" # prereq-iam/pipeline-deploy-role
 parameter_overrides = [
   "GitHubConnectionArn=<CODECONNECTIONS_ARN>",
   "GitHubOwner=<GITHUB_OWNER>",
@@ -35,7 +35,7 @@ parameter_overrides = [
   "GitHubBranch=main",
   "SourceDetectChanges=true",
   "SamArtifactsBucketName=<YOUR_SAM_DEPLOYMENTS_BUCKET>",
-  "CfnDeployRoleArn=<CFN_DEPLOY_ROLE_ARN>",
+  "CfnDeployRoleArn=<APP_DEPLOY_ROLE_ARN>",
   "EnableManualApproval=true"
 ]
 tags = "BACKUP=\"ironbear-agentcore-pipeline\""

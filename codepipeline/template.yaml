@@ -72,9 +72,10 @@ Parameters:
   CfnDeployRoleArn:
     Type: String
     Description: >-
-      ARN of the manually-created, out-of-band CloudFormation execution role (see
-      prereq-iam/README.md). Passed to sam deploy --role-arn so CodeBuildDeployRole
-      never needs the app stack's own deploy-time permissions directly.
+      ARN of the manually-created, out-of-band app deploy role (prereq-iam/app-deploy-role,
+      see prereq-iam/README.md). Passed to sam deploy --role-arn so CodeBuildDeployRole
+      never needs the app stack's own deploy-time permissions directly. This is not the
+      role this pipeline stack itself is deployed with (prereq-iam/pipeline-deploy-role).
   EnableManualApproval:
     Type: String
     AllowedValues: ["true", "false"]
