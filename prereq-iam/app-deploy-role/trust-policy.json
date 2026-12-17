@@ -10,6 +10,15 @@
       "Condition": {
         "StringEquals": {
           "aws:SourceAccount": "<ACCOUNT_ID>"
+        },
+        "ArnLike": {
+          "aws:SourceArn": [
+            "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<STACK_NAME>/*",
+            "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<STACK_NAME>-AgentCoreGatewayStack-*/*",
+            "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<STACK_NAME>-GatewayLogsStack-*/*",
+            "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<STACK_NAME>-Ecr*Stack-*/*",
+            "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<STACK_NAME>-ArtifactsBucketStack-*/*"
+          ]
         }
       }
     }

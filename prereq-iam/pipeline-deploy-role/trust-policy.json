@@ -10,6 +10,11 @@
       "Condition": {
         "StringEquals": {
           "aws:SourceAccount": "<ACCOUNT_ID>"
+        },
+        "ArnLike": {
+          "aws:SourceArn": [
+            "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/<PIPELINE_STACK_NAME>/*"
+          ]
         }
       }
     }

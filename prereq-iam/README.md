@@ -8,7 +8,18 @@ This folder holds two such roles, one per stack, so neither can touch the other'
 | App deploy role | `app-deploy-role/` | `agentcore/template.yaml`: gateway, policy engine, log delivery, shared ECR repositories, artifacts bucket | the pipeline's Deploy stage (`CfnDeployRoleArn`), or `role_arn` in `agentcore/samconfig.toml` for a manual deploy | `AgentCore*` |
 | Pipeline deploy role | `pipeline-deploy-role/` | `codepipeline/template.yaml`: the pipeline, CodeBuild projects and their roles, artifact bucket | a human running `sam deploy` in `codepipeline/` (`role_arn` in `codepipeline/samconfig.toml`) | `Pipeline*` |
 
-Both trust only `cloudformation.amazonaws.com` in this account (`trust-policy.json`, the same in both folders).
+Each role's `trust-policy.json` lets only `cloudformation.amazonaws.com` assume it, only from this account
+(`aws:SourceAccount`) and only on behalf of its own stack (`aws:SourceArn`):
+
+- App deploy role: `stack/<STACK_NAME>/*` plus its nested stacks (`<STACK_NAME>-AgentCoreGatewayStack-*`,
+  `-GatewayLogsStack-*`, `-Ecr*Stack-*`, `-ArtifactsBucketStack-*`). Nested stacks assume the role under
+  their own stack ARN, so each must be listed. The list is the same as `AgentCoreCloudFormationStackOps`.
+- Pipeline deploy role: `stack/<PIPELINE_STACK_NAME>/*` only.
+
+So `sam deploy --role-arn <app role>` against any other stack name fails at role assumption (the stack event
+says the role "is invalid or cannot be assumed"), even for someone allowed to pass the role.
+**When you add a nested stack to `agentcore/template.yaml`, add its ARN pattern to both the trust policy and
+`AgentCoreCloudFormationStackOps`, and re-run `update-assume-role-policy` as well as `put-role-policy`.**
 
 ## Why these are not in `codepipeline/template.yaml`
 
@@ -32,12 +43,12 @@ Substitute every `<PLACEHOLDER>` in each folder's files before use:
 
 | Placeholder | In | Value | Where to find it |
 |---|---|---|---|
-| `<ACCOUNT_ID>` | both | Target AWS account ID | `aws sts get-caller-identity --query Account --output text` |
-| `<REGION>` | both | Target AWS region | `us-east-1` |
+| `<ACCOUNT_ID>` | both, trust included | Target AWS account ID | `aws sts get-caller-identity --query Account --output text` |
+| `<REGION>` | both, trust included | Target AWS region | `us-east-1` |
 | `<SAM_ARTIFACTS_BUCKET>` | both | SAM package bucket | pipeline `SamArtifactsBucketName` |
-| `<STACK_NAME>` | app | App stack name | `agentcore/samconfig.toml` `stack_name` / pipeline `StackName` |
+| `<STACK_NAME>` | app (permissions and trust) | App stack name | `agentcore/samconfig.toml` `stack_name` / pipeline `StackName` |
 | `<APP_DEPLOY_ROLE_NAME>` | app | The app deploy role's own name | the name you pass to `create-role` below |
-| `<PIPELINE_STACK_NAME>` | pipeline | Pipeline stack name | `codepipeline/samconfig.toml` `stack_name` |
+| `<PIPELINE_STACK_NAME>` | pipeline (permissions and trust) | Pipeline stack name | `codepipeline/samconfig.toml` `stack_name` |
 | `<PROJECT_SHORT_NAME>` | pipeline | Pipeline `ProjectShortName` | `codepipeline/samconfig.toml` (default `ironbear-agentcore`) |
 | `<GITHUB_CONNECTION_ARN>` | pipeline | CodeConnections ARN | pipeline `GitHubConnectionArn` |
 
@@ -111,7 +122,9 @@ Put the ARNs in:
 - `agentcore/samconfig.toml` (manual app deploys only): `role_arn = "<app deploy role ARN>"`.
 
 **Expect to iterate.** The first deploy may surface a missing permission; the stack event names the
-exact action. Add it to the role for that stack and re-run its `put-role-policy`.
+exact action. Add it to the role for that stack and re-run its `put-role-policy`. If the first deploy instead
+fails because the role cannot be assumed, check that `<STACK_NAME>` / `<PIPELINE_STACK_NAME>` in the trust
+policy match the deployed stack name exactly.
 
 ## Moving from the single combined role
 
@@ -125,5 +138,7 @@ with their new role.
 
 ## Updating permissions later
 
-Update the folder's `permissions-policy.json` and re-run that role's `put-role-policy`. Do this
+Update the folder's `permissions-policy.json` and re-run that role's `put-role-policy`. For a trust change,
+update `trust-policy.json` and run
+`aws iam update-assume-role-policy --role-name <role> --policy-document file://<folder>/trust-policy.json`. Do this
 deliberately, by hand, after reviewing the diff - never as part of an automated pipeline step.
