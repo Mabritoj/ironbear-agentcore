@@ -11,6 +11,9 @@ env:
 
 phases:
   install:
+    runtime-versions:
+      # Pinned, not latest: the cfn-lint versions SAM CLI allows don't support Python 3.15.
+      python: 3.13
     commands:
       # agentcore/template.yaml uses Fn::ForEach, which needs a SAM CLI recent enough to have
       # --language-extensions (1.175.0 is the version this was tested with).
