@@ -1,0 +1,120 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NestedStacks",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:CreateStack",
+        "cloudformation:UpdateStack",
+        "cloudformation:DeleteStack",
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStackResource",
+        "cloudformation:DescribeStackResources",
+        "cloudformation:GetTemplate",
+        "cloudformation:GetStackPolicy",
+        "cloudformation:CreateChangeSet",
+        "cloudformation:DescribeChangeSet",
+        "cloudformation:ExecuteChangeSet",
+        "cloudformation:DeleteChangeSet",
+        "cloudformation:TagResource",
+        "cloudformation:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:us-east-1:<YOUR_ACCOUNT_ID>:stack/ironbear-agentcore-AgentCoreGatewayStack-*/*",
+        "arn:aws:cloudformation:us-east-1:<YOUR_ACCOUNT_ID>:stack/ironbear-agentcore-GatewayLogsStack-*/*",
+        "arn:aws:cloudformation:us-east-1:<YOUR_ACCOUNT_ID>:stack/ironbear-agentcore-Ecr*Stack-*/*",
+        "arn:aws:cloudformation:us-east-1:<YOUR_ACCOUNT_ID>:stack/ironbear-agentcore-ArtifactsBucketStack-*/*"
+      ]
+    },
+    {
+      "Sid": "Transforms",
+      "Effect": "Allow",
+      "Action": "cloudformation:CreateChangeSet",
+      "Resource": [
+        "arn:aws:cloudformation:us-east-1:aws:transform/Serverless-2016-10-31",
+        "arn:aws:cloudformation:us-east-1:aws:transform/LanguageExtensions"
+      ]
+    },
+    {
+      "Sid": "PassSelfToNestedStacks",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::<YOUR_ACCOUNT_ID>:role/ironbear-agentcore-cfn-deployment",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "cloudformation.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "ReadSamArtifacts",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:GetObjectVersion"
+      ],
+      "Resource": "arn:aws:s3:::<YOUR_SAM_DEPLOYMENTS_BUCKET>/ironbear-agentcore/*"
+    },
+    {
+      "Sid": "AgentCore",
+      "Effect": "Allow",
+      "Action": "bedrock-agentcore:*",
+      "Resource": "arn:aws:bedrock-agentcore:us-east-1:<YOUR_ACCOUNT_ID>:*"
+    },
+    {
+      "Sid": "GatewayLogGroup",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:PutRetentionPolicy",
+        "logs:DeleteRetentionPolicy",
+        "logs:GetDataProtectionPolicy",
+        "logs:ListTagsForResource",
+        "logs:TagResource",
+        "logs:UntagResource"
+      ],
+      "Resource": "arn:aws:logs:us-east-1:<YOUR_ACCOUNT_ID>:log-group:/aws/vendedlogs/bedrock-agentcore/gateway/APPLICATION_LOGS/*"
+    },
+    {
+      "Sid": "GatewayLogDelivery",
+      "Effect": "Allow",
+      "Action": [
+        "logs:PutDeliverySource",
+        "logs:DeleteDeliverySource",
+        "logs:GetDeliverySource",
+        "logs:PutDeliveryDestination",
+        "logs:DeleteDeliveryDestination",
+        "logs:GetDeliveryDestination",
+        "logs:CreateDelivery",
+        "logs:DeleteDelivery",
+        "logs:GetDelivery",
+        "logs:UpdateDeliveryConfiguration",
+        "logs:ListTagsForResource",
+        "logs:TagResource",
+        "logs:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:logs:us-east-1:<YOUR_ACCOUNT_ID>:delivery-source:*",
+        "arn:aws:logs:us-east-1:<YOUR_ACCOUNT_ID>:delivery-destination:*",
+        "arn:aws:logs:us-east-1:<YOUR_ACCOUNT_ID>:delivery:*"
+      ]
+    },
+    {
+      "Sid": "DescribeLogsAndAllowDelivery",
+      "Effect": "Allow",
+      "Action": [
+        "logs:DescribeLogGroups",
+        "logs:DescribeIndexPolicies",
+        "logs:DescribeResourcePolicies",
+        "logs:PutResourcePolicy",
+        "logs:AllowVendedLogDeliveryForResource",
+        "logs:DescribeDeliveries",
+        "logs:DescribeDeliverySources",
+        "logs:DescribeDeliveryDestinations"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

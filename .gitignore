@@ -1,6 +1,7 @@
 node_modules/
 .aws-sam/
 samconfig.local.toml
+*.local
 *.log
 .DS_Store
 samconfig.toml

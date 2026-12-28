@@ -3,6 +3,9 @@
 #
 # Deploys codepipeline/template.yaml: the pipeline that validates and deploys agentcore/ (the
 # AgentCore Gateway stack) with SAM.
+#
+# role_arn and CfnDeployRoleArn are different roles (see iam/README.md): role_arn deploys this
+# pipeline stack, CfnDeployRoleArn is what the pipeline uses to deploy the app stack.
 version = 0.1
 
 [default]
@@ -18,7 +21,7 @@ confirm_changeset = true
 s3_bucket = "<YOUR_SAM_DEPLOYMENTS_BUCKET>"
 s3_prefix = "ironbear-agentcore-pipeline"
 region = "us-east-1"
-role_arn = "<pipeline-deploy-role-arn>" # prereq-iam/pipeline-deploy-role
+role_arn = "arn:aws:iam::<YOUR_ACCOUNT_ID>:role/ironbear-agentcore-codepipeline-cfn-deployment"
 parameter_overrides = [
   "GitHubConnectionArn=<CODECONNECTIONS_ARN>",
   "GitHubOwner=<GITHUB_OWNER>",
@@ -35,7 +38,7 @@ parameter_overrides = [
   "GitHubBranch=main",
   "SourceDetectChanges=true",
   "SamArtifactsBucketName=<YOUR_SAM_DEPLOYMENTS_BUCKET>",
-  "CfnDeployRoleArn=<APP_DEPLOY_ROLE_ARN>",
+  "CfnDeployRoleArn=arn:aws:iam::<YOUR_ACCOUNT_ID>:role/ironbear-agentcore-cfn-deployment",
   "EnableManualApproval=true"
 ]
 tags = "BACKUP=\"ironbear-agentcore-pipeline\""

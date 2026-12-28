@@ -27,6 +27,10 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Sub ironbear-agentcore-gateway-${AWS::Region}
+      # Caps what this role can ever do, including access that consumer stacks grant to its ARN.
+      # Created by hand (codepipeline/iam/gateway-boundary-policy.json) and must exist before this
+      # stack deploys. A new kind of target or permission must be added there too.
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/ironbear-agentcore-gateway-boundary-policy
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
