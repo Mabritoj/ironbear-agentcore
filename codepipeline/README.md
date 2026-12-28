@@ -1,7 +1,7 @@
 # ironbear-agentcore CodePipeline - setup runbook
 
-CodePipeline (V2) that validates and deploys the SAM stack in `agentcore/` (the AgentCore Gateway and
-its log delivery).
+CodePipeline (V2) that validates and deploys the SAM stack in `agentcore/` (the AgentCore Gateway, its log
+delivery, and the shared ECR repositories and artifacts bucket).
 
 ```
 Source (GitHub) -> Verify -> Approve -> Deploy
@@ -15,7 +15,7 @@ Source (GitHub) -> Verify -> Approve -> Deploy
 
 `agentcore/samconfig.toml` is gitignored, so the pipeline passes every `sam deploy` setting explicitly from
 the pipeline stack's parameters (`StackName`, `GatewayName`, `CognitoDiscoveryUrl`, `CognitoClientId`,
-`PolicyEngineMode`, `LogRetentionInDays`, `SamArtifactsBucketName`, `CfnDeployRoleArn`). Keep them in line
+`PolicyEngineMode`, `LogRetentionInDays`, `AppRepositories`, `ArtifactRetentionDays`, `SamArtifactsBucketName`, `CfnDeployRoleArn`). Keep them in line
 with your local `agentcore/samconfig.toml`.
 
 ## Prerequisites
@@ -23,13 +23,22 @@ with your local `agentcore/samconfig.toml`.
 - AWS CLI v2 and SAM CLI, credentials for the target account.
 - A CodeConnections connection to this GitHub repo in the target account/region, status `Available`
   (the GitHub handshake can only be completed in the console).
+- An admin identity for Step 1. After that, a deploy-only IAM user is enough for `sam deploy` in this folder.
 - An existing SAM package bucket (`SamArtifactsBucketName`).
 - An existing Cognito user pool and app client for the gateway's JWT auth.
 
-## Step 1 - Create the CloudFormation execution role
+## Step 1 - Create the IAM roles, policies and deploy user
 
-Create the out-of-band role the pipeline passes to `sam deploy --role-arn`. See
-[`prereq-iam/README.md`](../prereq-iam/README.md) for the placeholder table and why this role is made by hand.
+Follow [`iam/README.md`](iam/README.md). It creates, by hand:
+
+- **App deploy role** (`ironbear-agentcore-cfn-deployment`): the Deploy stage passes it to
+  `sam deploy --role-arn` for the app stack. Its ARN goes in `CfnDeployRoleArn`.
+- **Pipeline deploy role** (`ironbear-agentcore-codepipeline-cfn-deployment`): used when you deploy this
+  pipeline stack yourself. Its ARN goes in `role_arn` in `codepipeline/samconfig.toml`.
+- **Permissions boundaries** (`ironbear-agentcore-gateway-boundary-policy` and
+  `ironbear-agentcore-codepipeline-boundary-policy`): the templates set them on the roles they create, so
+  deploys fail without them.
+- **An IAM user** that can deploy this pipeline stack and nothing else.
 
 ## Step 2 - Fill in `samconfig.toml`
 
@@ -51,7 +60,8 @@ sam deploy
 
 ## Step 4 - First run
 
-A push to the source branch starts the pipeline (`SourceDetectChanges=true`). To run it now:
+A push to the source branch starts the pipeline (`SourceDetectChanges=true`). To run it now, use an admin
+identity (the deploy user can't start, approve or watch the pipeline):
 
 ```bash
 aws codepipeline start-pipeline-execution --name ironbear-agentcore --region us-east-1
@@ -71,16 +81,23 @@ import.
   on `start-pipeline-execution` or "Release change".
 - Flip `PolicyEngineMode` to `ENFORCE` by changing the pipeline stack parameter and redeploying it, then
   re-running the pipeline.
-- If a deploy fails on a permission, the stack event names the action. Add it to the execution role
-  (`prereq-iam/permissions-policy.json`) by hand.
+- A **new nested stack** in `agentcore/template.yaml` must be added in four places: `CodeBuildDeployRole` in
+  `template.yaml`, and `app-trust-policy.json`, `gateway-policy.json` and `codepipeline-boundary-policy.json`
+  in `iam/`. They are listed by logical ID, never as a prefix wildcard.
+- If a deploy fails on a permission, the stack event names the action. CloudFormation resource permissions
+  belong to the deploy role for that stack (`iam/README.md` lists its policies). Permissions of a role this
+  template creates belong in the template **and** in `iam/codepipeline-boundary-policy.json`.
 
 ## Teardown
 
+This needs an admin identity: the deploy user can't delete stacks.
+
 ```bash
-aws cloudformation delete-stack --stack-name ironbear-agentcore-pipeline --region us-east-1
+aws cloudformation delete-stack --stack-name ironbear-agentcore-pipeline --region us-east-1 \
+  --role-arn arn:aws:iam::<YOUR_ACCOUNT_ID>:role/ironbear-agentcore-codepipeline-cfn-deployment
 ```
 
 The artifact bucket and the CodeBuild log group are `DeletionPolicy: Retain` and survive on purpose.
 The app stack (`ironbear-agentcore`) is separate; remove it with `sam delete`, after any consumer stacks
-that import its exports. The execution role is out-of-band; delete it by hand with
-`aws iam delete-role-policy` and `aws iam delete-role`.
+that import its exports. The execution roles, managed policies and IAM user are out-of-band; delete them by hand
+after the stacks that use them are gone.

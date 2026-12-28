@@ -7,13 +7,15 @@ stack_name = "ironbear-agentcore"
 s3_prefix = "ironbear-agentcore"
 s3_bucket = "<deployment-bucket-name>"
 capabilities = "CAPABILITY_IAM CAPABILITY_NAMED_IAM"
-role_arn = "<cfn-execution-role-arn>"
+role_arn = "arn:aws:iam::<YOUR_ACCOUNT_ID>:role/ironbear-agentcore-cfn-deployment" # codepipeline/iam/README.md
 parameter_overrides = [
   "GatewayName=<gateway-name>",
   "CognitoDiscoveryUrl=https://cognito-idp.<region>.amazonaws.com/<user-pool-id>/.well-known/openid-configuration",
   "CognitoClientId=<cognito-app-client-id>",
   "PolicyEngineMode=LOG_ONLY",
   "LogRetentionInDays=30",
+  "AppRepositories=nanobanana",
+  "ArtifactRetentionDays=7",
 ]
 tags = [
   "BACKUP=ironbear-agentcore",

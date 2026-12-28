@@ -6,8 +6,8 @@
   "type": "module",
   "scripts": {
     "validate": "sam validate --lint",
-    "build": "sam build",
-    "deploy": "sam build && sam deploy",
+    "build": "sam build --language-extensions",
+    "deploy": "sam build --language-extensions && sam deploy --language-extensions",
     "test": "jest"
   },
   "devDependencies": {

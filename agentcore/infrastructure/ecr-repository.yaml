@@ -1,0 +1,32 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: ECR repository for one AgentCore container app (the root stack creates one of these per AppRepositories entry)
+
+Parameters:
+  AppName:
+    Type: String
+    AllowedPattern: '^[a-z][a-z0-9]*$'
+    Description: Lowercase letters and digits only; it is part of a logical ID and an export name in the root stack
+  ImagesToKeep:
+    Type: Number
+    Default: 10
+
+Resources:
+  Repository:
+    Type: AWS::ECR::Repository
+    # Images are rebuildable from source, so the repository is removed (with its images) when its app is taken
+    # out of AppRepositories. The app's own stack must be deleted first: its imports block the removal.
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      RepositoryName: !Sub ironbear-agentcore/${AppName}
+      EmptyOnDelete: true
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: !Sub '{"rules":[{"rulePriority":1,"description":"keep last ${ImagesToKeep}","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":${ImagesToKeep}},"action":{"type":"expire"}}]}'
+
+Outputs:
+  RepositoryUri:
+    Value: !GetAtt Repository.RepositoryUri
+  RepositoryArn:
+    Value: !GetAtt Repository.Arn

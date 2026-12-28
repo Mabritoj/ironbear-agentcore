@@ -1,6 +1,9 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Transform: AWS::Serverless-2016-10-31
-Description: ironbear-agentcore - AgentCore Gateway using an existing Cognito user pool for JWT auth
+# LanguageExtensions (for Fn::ForEach over AppRepositories) must run before the SAM transform.
+Transform:
+  - AWS::LanguageExtensions
+  - AWS::Serverless-2016-10-31
+Description: ironbear-agentcore - AgentCore Gateway using an existing Cognito user pool for JWT auth, plus the ECR repositories and artifacts bucket shared by AgentCore apps
 
 Parameters:
   GatewayName:
@@ -21,6 +24,14 @@ Parameters:
     Type: Number
     Default: 90
     Description: Retention for the gateway CloudWatch log group (must be a value CloudWatch Logs supports)
+  AppRepositories:
+    Type: CommaDelimitedList
+    Default: nanobanana
+    Description: AgentCore container apps that get an ECR repository (ironbear-agentcore/<app>). Lowercase letters and digits only
+  ArtifactRetentionDays:
+    Type: Number
+    Default: 7
+    Description: Days before objects in the shared artifacts bucket expire
 
 Globals:
   Function:
@@ -48,6 +59,24 @@ Resources:
         GatewayName: !Ref GatewayName
         GatewayArn: !GetAtt AgentCoreGatewayStack.Outputs.GatewayArn
         LogRetentionInDays: !Ref LogRetentionInDays
+
+  # One nested stack per app: Ecr<app>Stack -> repository ironbear-agentcore/<app>
+  Fn::ForEach::AppRepositoryStacks:
+    - App
+    - !Ref AppRepositories
+    - Ecr${App}Stack:
+        Type: AWS::CloudFormation::Stack
+        Properties:
+          TemplateURL: infrastructure/ecr-repository.yaml
+          Parameters:
+            AppName: ${App}
+
+  ArtifactsBucketStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: infrastructure/artifacts-bucket.yaml
+      Parameters:
+        ArtifactRetentionDays: !Ref ArtifactRetentionDays
 
 Outputs:
   # Exports are the contract with consumer stacks (other repos adding gateway targets).
@@ -81,3 +110,24 @@ Outputs:
       Name: ironbear-agentcore-policyenginearn
   LogGroupArn:
     Value: !GetAtt GatewayLogsStack.Outputs.LogGroupArn
+  Fn::ForEach::AppRepositoryOutputs:
+    - App
+    - !Ref AppRepositories
+    - Ecr${App}RepositoryUri:
+        Description: Image repository for the app; pushed to by its deploy, pulled by its runtime
+        Value: !GetAtt [!Sub 'Ecr${App}Stack', Outputs.RepositoryUri]
+        Export:
+          Name: !Sub ironbear-agentcore-ecr-${App}-uri
+      Ecr${App}RepositoryArn:
+        Value: !GetAtt [!Sub 'Ecr${App}Stack', Outputs.RepositoryArn]
+        Export:
+          Name: !Sub ironbear-agentcore-ecr-${App}-arn
+  ArtifactsBucketName:
+    Description: Shared bucket for app-generated files; each app writes under its own <app>/ prefix
+    Value: !GetAtt ArtifactsBucketStack.Outputs.ArtifactsBucketName
+    Export:
+      Name: ironbear-agentcore-artifactsbucketname
+  ArtifactsBucketArn:
+    Value: !GetAtt ArtifactsBucketStack.Outputs.ArtifactsBucketArn
+    Export:
+      Name: ironbear-agentcore-artifactsbucketarn

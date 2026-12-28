@@ -1,6 +1,6 @@
 version: 0.2
 
-# Deploys agentcore/template.yaml (the gateway stack and its nested stacks). agentcore/samconfig.toml
+# Deploys agentcore/template.yaml (the gateway, shared ECR repositories and artifacts bucket). agentcore/samconfig.toml
 # is gitignored, so every sam deploy setting is passed explicitly from the CodeBuild project's
 # environment variables, which come from the pipeline stack's parameters.
 
@@ -10,6 +10,11 @@ env:
     SAM_CLI_TELEMETRY: "0"
 
 phases:
+  install:
+    commands:
+      # agentcore/template.yaml uses Fn::ForEach, which needs a SAM CLI recent enough to have
+      # --language-extensions (1.175.0 is the version this was tested with).
+      - pip install --upgrade "aws-sam-cli>=1.175.0"
   build:
     commands:
       - |
@@ -17,8 +22,9 @@ phases:
         cd "$CODEBUILD_SRC_DIR/agentcore"
         REGION="${AWS_REGION:-$AWS_DEFAULT_REGION}"
 
-        sam build
+        sam build --language-extensions
         sam deploy \
+          --language-extensions \
           --stack-name "$STACK_NAME" \
           --s3-bucket "$SAM_BUCKET" \
           --s3-prefix "$STACK_NAME" \
@@ -33,4 +39,6 @@ phases:
             "CognitoDiscoveryUrl=$COGNITO_DISCOVERY_URL" \
             "CognitoClientId=$COGNITO_CLIENT_ID" \
             "PolicyEngineMode=$POLICY_ENGINE_MODE" \
-            "LogRetentionInDays=$LOG_RETENTION_IN_DAYS"
+            "LogRetentionInDays=$LOG_RETENTION_IN_DAYS" \
+            "AppRepositories=$APP_REPOSITORIES" \
+            "ArtifactRetentionDays=$ARTIFACT_RETENTION_DAYS"
