@@ -5,10 +5,9 @@ Stands up an Amazon Bedrock AgentCore Gateway (MCP) with JWT inbound auth agains
 
 ## Layout
 ```
-template.yaml                         # root stack: nested-stack wiring only
+template.yaml                         # root stack: nested stacks, plus one ECR repository per AppRepositories entry (Fn::ForEach)
 infrastructure/agentcore-gateway.yaml # gateway IAM role, policy engine (LOG_ONLY), Gateway with response streaming
 infrastructure/gateway-logs.yaml      # CloudWatch log group + vended log delivery (APPLICATION_LOGS)
-infrastructure/ecr-repository.yaml    # one ECR repository; the root creates one stack per AppRepositories entry (Fn::ForEach)
 infrastructure/artifacts-bucket.yaml  # shared S3 bucket for app-generated files
 samconfig.toml                        # deploy config (copy from samconfig.toml.example)
 ```
@@ -24,7 +23,7 @@ sam deploy --language-extensions
 ```
 
 `--language-extensions` is required: the root template uses `Fn::ForEach` (the `AWS::LanguageExtensions` transform)
-to create one ECR stack per app, and SAM CLI only expands it locally with that flag (SAM CLI 1.175.0 or later).
+to create one ECR repository per app, and SAM CLI only expands it locally with that flag (SAM CLI 1.175.0 or later).
 
 Cognito is not provisioned here. Set `CognitoDiscoveryUrl` and `CognitoClientId` (your existing user pool and app client) in `samconfig.toml`.
 
@@ -33,8 +32,8 @@ Gateway logs go to `/aws/vendedlogs/bedrock-agentcore/gateway/APPLICATION_LOGS/<
 Stack outputs: `GatewayUrl`, `GatewayId`, `PolicyEngineId`, `LogGroupArn`, `ArtifactsBucketName`, `ArtifactsBucketArn`.
 
 ## Shared ECR repositories and artifacts bucket
-- **ECR:** each name in `AppRepositories` (comma-separated, lowercase letters and digits only) gets a nested
-  stack `Ecr<app>Stack` (`infrastructure/ecr-repository.yaml`) with the repository `ironbear-agentcore/<app>`: scan on push, keeps the last 10 images. To add a container app, append its
+- **ECR:** each name in `AppRepositories` (comma-separated, lowercase letters and digits only) gets the
+  repository `ironbear-agentcore/<app>`: scan on push, keeps the last 10 images. To add a container app, append its
   name and redeploy this stack before deploying the app. Removing a name deletes that repository and its images,
   and fails while the app's stack still imports it.
 - **Artifacts bucket:** `ironbear-agentcore-artifacts-<account>`, private, SSE-S3, HTTPS only, objects expire after

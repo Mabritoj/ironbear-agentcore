@@ -187,7 +187,9 @@ publish a new version.
 
 - A new nested stack in `agentcore/template.yaml`: add its logical ID to `app-trust-policy.json`, `NestedStacks` in
   `gateway-policy.json` and `DeployAppStack` in `codepipeline-boundary-policy.json`, and to `CodeBuildDeployRole` in
-  `codepipeline/template.yaml`. New `AppRepositories` entries are already covered by `Ecr*Stack`.
+  `codepipeline/template.yaml`. New `AppRepositories` entries need no change: `shared-policy.json`
+  covers every `ironbear-agentcore/*` repository. The `Ecr*Stack` entries are left over from when each repository had its
+  own nested stack. They match nothing now and can go the next time you publish new policy versions.
 - A new permission on the gateway role, or a new kind of target: add it to `gateway-boundary-policy.json`.
 - A new permission on a pipeline or CodeBuild role: add it to `codepipeline-boundary-policy.json`.
 - A new resource type, or a new feature on an existing one: add its actions to the policy of the role that deploys it.

@@ -27,6 +27,7 @@ Parameters:
   AppRepositories:
     Type: CommaDelimitedList
     Default: nanobanana
+    AllowedPattern: '^[a-z][a-z0-9]*$'
     Description: AgentCore container apps that get an ECR repository (ironbear-agentcore/<app>). Lowercase letters and digits only
   ArtifactRetentionDays:
     Type: Number
@@ -60,16 +61,25 @@ Resources:
         GatewayArn: !GetAtt AgentCoreGatewayStack.Outputs.GatewayArn
         LogRetentionInDays: !Ref LogRetentionInDays
 
-  # One nested stack per app: Ecr<app>Stack -> repository ironbear-agentcore/<app>
-  Fn::ForEach::AppRepositoryStacks:
+  # One repository per app: ironbear-agentcore/<app>. These sit here rather than in a nested stack because
+  # SAM CLI doesn't upload a nested template used inside a Fn::ForEach over a parameter: sam deploy fails
+  # with "Template file not found" (seen with 1.176.0).
+  Fn::ForEach::AppRepositoryResources:
     - App
     - !Ref AppRepositories
-    - Ecr${App}Stack:
-        Type: AWS::CloudFormation::Stack
+    - Ecr${App}Repository:
+        Type: AWS::ECR::Repository
+        # Images are rebuildable from source, so the repository is removed (with its images) when its app is
+        # taken out of AppRepositories. The app's own stack must be deleted first: its imports block the removal.
+        DeletionPolicy: Delete
+        UpdateReplacePolicy: Delete
         Properties:
-          TemplateURL: infrastructure/ecr-repository.yaml
-          Parameters:
-            AppName: ${App}
+          RepositoryName: !Sub ironbear-agentcore/${App}
+          EmptyOnDelete: true
+          ImageScanningConfiguration:
+            ScanOnPush: true
+          LifecyclePolicy:
+            LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"keep last 10","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}'
 
   ArtifactsBucketStack:
     Type: AWS::CloudFormation::Stack
@@ -115,11 +125,11 @@ Outputs:
     - !Ref AppRepositories
     - Ecr${App}RepositoryUri:
         Description: Image repository for the app; pushed to by its deploy, pulled by its runtime
-        Value: !GetAtt [!Sub 'Ecr${App}Stack', Outputs.RepositoryUri]
+        Value: !GetAtt [!Sub 'Ecr${App}Repository', RepositoryUri]
         Export:
           Name: !Sub ironbear-agentcore-ecr-${App}-uri
       Ecr${App}RepositoryArn:
-        Value: !GetAtt [!Sub 'Ecr${App}Stack', Outputs.RepositoryArn]
+        Value: !GetAtt [!Sub 'Ecr${App}Repository', Arn]
         Export:
           Name: !Sub ironbear-agentcore-ecr-${App}-arn
   ArtifactsBucketName:
