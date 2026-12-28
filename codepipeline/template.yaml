@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   CodePipeline and CodeBuild projects (verify, deploy) for the ironbear-agentcore gateway stack
   (agentcore/template.yaml). The pipeline validates the SAM template, then deploys the stack and its
-  nested AgentCoreGatewayStack, GatewayLogsStack, Ecr<app>Stack (one per app) and ArtifactsBucketStack. Deploy with codepipeline/samconfig.toml
+  nested AgentCoreGatewayStack, GatewayLogsStack and ArtifactsBucketStack. Deploy with codepipeline/samconfig.toml
   (see samconfig.toml.example)
 
 Parameters:
