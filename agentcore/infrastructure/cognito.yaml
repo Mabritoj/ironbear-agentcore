@@ -1,0 +1,116 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: IronBEAR Cognito user pool, its sign-in page and the app client MCP clients use to call the gateway
+
+Parameters:
+  DomainName:
+    Type: String
+    Description: Apex domain used to construct the sender address (e.g. ironbear.dev)
+  SesIdentityArn:
+    Type: String
+    Description: Verified SES domain identity ARN to send from
+  SesConfigurationSetName:
+    Type: String
+    Description: SES configuration set name for tracking Cognito's email sends
+  CustomMessageFunctionArn:
+    Type: String
+    Description: ARN of the Lambda function that brands the sign-in code email
+  CognitoDomainPrefix:
+    Type: String
+    Description: Prefix of the sign-in page's domain, <prefix>.auth.<region>.amazoncognito.com
+  McpCallbackUrls:
+    Type: CommaDelimitedList
+    Description: OAuth redirect URLs of the MCP clients allowed to sign in
+
+Resources:
+  IronbearUserPool:
+    Type: AWS::Cognito::UserPool
+    # Users can't be exported, so the pool outlives the stack. A failed first deploy still cleans it up.
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: ironbear-users
+      UserPoolTier: ESSENTIALS # the lowest tier with emailed sign-in codes and managed login
+      EmailConfiguration:
+        EmailSendingAccount: DEVELOPER
+        SourceArn: !Ref SesIdentityArn
+        From: !Sub 'IronBEAR <no-reply@${DomainName}>'
+        ConfigurationSet: !Ref SesConfigurationSetName
+      LambdaConfig:
+        CustomMessage: !Ref CustomMessageFunctionArn
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      AutoVerifiedAttributes:
+        - email
+      UsernameAttributes:
+        - email
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+        SignInPolicy:
+          # Cognito rejects a list without PASSWORD. Users are created without a password, so they
+          # sign in with an emailed code.
+          AllowedFirstAuthFactors:
+            - PASSWORD
+            - EMAIL_OTP
+      Schema:
+        - Name: email
+          Required: true
+          Mutable: true
+
+  SignInDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref IronbearUserPool
+      Domain: !Ref CognitoDomainPrefix
+      ManagedLoginVersion: 2 # the classic hosted UI (1) can't do emailed sign-in codes
+
+  # A public client (no secret) using the authorization code flow with PKCE, which is how MCP
+  # clients sign a user in. Cognito has no dynamic client registration, so its ID is entered in
+  # the MCP client by hand.
+  McpClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: ironbear-mcp
+      UserPoolId: !Ref IronbearUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      SupportedIdentityProviders:
+        - COGNITO
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows:
+        - code
+      # Every scope Cognito's discovery document advertises: some MCP clients request them all, and
+      # Cognito refuses the sign-in if the client isn't allowed one of them.
+      AllowedOAuthScopes:
+        - openid
+        - email
+        - phone
+        - profile
+      CallbackURLs: !Ref McpCallbackUrls
+      PreventUserExistenceErrors: ENABLED
+
+  # Managed login shows an error page for a client that has no style assigned.
+  McpClientSignInStyle:
+    Type: AWS::Cognito::ManagedLoginBranding
+    Properties:
+      UserPoolId: !Ref IronbearUserPool
+      ClientId: !Ref McpClient
+      UseCognitoProvidedValues: true
+
+Outputs:
+  UserPoolId:
+    Value: !Ref IronbearUserPool
+  UserPoolArn:
+    Value: !GetAtt IronbearUserPool.Arn
+  UserPoolClientId:
+    Value: !Ref McpClient
+  DiscoveryUrl:
+    Value: !Sub https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${IronbearUserPool}/.well-known/openid-configuration
+  SignInUrl:
+    Value: !Sub https://${SignInDomain}.auth.${AWS::Region}.amazoncognito.com

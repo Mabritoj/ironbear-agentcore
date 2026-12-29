@@ -6,7 +6,7 @@ automation creates or changes them, so a merged change can't widen its own permi
 
 | Role                                             | Deploys                                                                                     | Policies to attach                                                                                                         |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `ironbear-agentcore-cfn-deployment`              | `agentcore/template.yaml`: gateway, policy engine, logs, ECR repositories, artifacts bucket | `ironbear-agentcore-gateway-policy`, `ironbear-agentcore-shared-policy`, `ironbear-agentcore-gateway-role-policy`          |
+| `ironbear-agentcore-cfn-deployment`              | `agentcore/template.yaml`: sign-in, gateway, policy engine, logs, ECR repositories, artifacts bucket | `ironbear-agentcore-gateway-policy`, `ironbear-agentcore-shared-policy`, `ironbear-agentcore-gateway-role-policy`, `ironbear-agentcore-auth-policy`, `ironbear-agentcore-auth-role-policy`          |
 | `ironbear-agentcore-codepipeline-cfn-deployment` | `codepipeline/template.yaml`: the pipeline                                                  | `ironbear-agentcore-codepipeline-policy`, `ironbear-agentcore-codepipeline-role-policy`                                    |
 
 They are separate so that an app deploy can't change the pipeline. The pipeline deploy role can't touch the app's
@@ -20,6 +20,9 @@ resources directly either, but it does control the pipeline that deploys them.
 | `shared-policy.json`                | ECR repositories and the shared artifacts bucket                                                        |
 | `gateway-role-policy.json`          | Creating, editing and passing the gateway role                                                          |
 | `gateway-boundary-policy.json`      | Permissions boundary: the most the gateway role can do. **Don't attach it**                             |
+| `auth-policy.json`                  | Cognito user pool, SES sending domain and its DNS records, the two sign-in functions                    |
+| `auth-role-policy.json`             | Creating, editing and passing the two functions' roles                                                  |
+| `auth-boundary-policy.json`         | Permissions boundary: the most those functions' roles can do. **Don't attach it**                       |
 | `codepipeline-policy.json`          | Pipeline, CodeBuild projects, artifact bucket, build logs                                               |
 | `codepipeline-role-policy.json`     | Creating, editing and passing the pipeline and CodeBuild roles                                          |
 | `codepipeline-boundary-policy.json` | Permissions boundary: the most any pipeline or CodeBuild role can do. **Don't attach it**               |
@@ -30,7 +33,7 @@ Every managed policy is named `ironbear-agentcore-` plus its file name.
 ## How the boundaries work
 
 A role's effective permissions are whatever its own policies **and** its boundary both allow. The boundary grants nothing
-by itself. The two `*-role-policy.json` files only let CloudFormation create a role, or change its policies or trust, when
+by itself. The three `*-role-policy.json` files only let CloudFormation create a role, or change its policies or trust, when
 that role carries the matching boundary. Neither deploy role can remove a boundary or edit any managed policy. So a
 template change can't give a role more than its boundary allows, and raising that limit is always a manual step.
 
@@ -55,11 +58,15 @@ output folder is gitignored (`*.local`), so real account details stay out of the
 ACCOUNT_ID=123456789012
 SAM_BUCKET=your-sam-deployments-bucket
 CONNECTION_ARN=arn:aws:codeconnections:us-east-1:123456789012:connection/your-connection-id
+DOMAIN=example.com
+HOSTED_ZONE_ID=your-route53-hosted-zone-id
 
 mkdir -p rendered.local
 for f in *.json; do
   sed -e "s|<YOUR_ACCOUNT_ID>|$ACCOUNT_ID|g" \
       -e "s|<YOUR_SAM_DEPLOYMENTS_BUCKET>|$SAM_BUCKET|g" \
+      -e "s|<YOUR_DOMAIN>|$DOMAIN|g" \
+      -e "s|<YOUR_ROUTE53_HOSTED_ZONE_ID>|$HOSTED_ZONE_ID|g" \
       -e "s|<CODECONNECTIONS_ARN>|$CONNECTION_ARN|g" "$f" > "rendered.local/$f"
 done
 grep -l '<' rendered.local/*.json   # should print nothing
@@ -80,15 +87,18 @@ aws iam create-role --role-name ironbear-agentcore-codepipeline-cfn-deployment \
   --assume-role-policy-document file://codepipeline-trust-policy.json
 
 for p in gateway-policy shared-policy gateway-role-policy gateway-boundary-policy \
+  auth-policy auth-role-policy auth-boundary-policy \
   codepipeline-policy codepipeline-role-policy codepipeline-boundary-policy iam-user-deployment-policy; do
   aws iam create-policy --policy-name "ironbear-agentcore-$p" --policy-document "file://$p.json"
 done
 
-# The two boundaries are not attached to anything here: the templates set them on the roles they create.
+# The three boundaries are not attached to anything here: the templates set them on the roles they create.
 attach() { aws iam attach-role-policy --role-name "$1" --policy-arn "arn:aws:iam::$ACCOUNT_ID:policy/ironbear-agentcore-$2"; }
 attach ironbear-agentcore-cfn-deployment gateway-policy
 attach ironbear-agentcore-cfn-deployment shared-policy
 attach ironbear-agentcore-cfn-deployment gateway-role-policy
+attach ironbear-agentcore-cfn-deployment auth-policy
+attach ironbear-agentcore-cfn-deployment auth-role-policy
 attach ironbear-agentcore-codepipeline-cfn-deployment codepipeline-policy
 attach ironbear-agentcore-codepipeline-cfn-deployment codepipeline-role-policy
 
@@ -120,6 +130,30 @@ aws iam create-policy-version --set-as-default \
 ```
 
 For a trust policy, run `aws iam update-assume-role-policy --role-name <role> --policy-document file://<file>`.
+
+### Add the sign-in policies
+
+Only if you created the roles before the gateway had its own Cognito user pool. Fill in the placeholders as in Step 1,
+then run this in the same shell, with an admin identity. It creates three policies, updates two and updates one trust
+policy.
+
+```bash
+cd rendered.local
+
+for p in auth-policy auth-role-policy auth-boundary-policy; do
+  aws iam create-policy --policy-name "ironbear-agentcore-$p" --policy-document "file://$p.json"
+done
+for p in auth-policy auth-role-policy; do
+  aws iam attach-role-policy --role-name ironbear-agentcore-cfn-deployment \
+    --policy-arn "arn:aws:iam::$ACCOUNT_ID:policy/ironbear-agentcore-$p"
+done
+for p in gateway-policy codepipeline-boundary-policy; do
+  aws iam create-policy-version --set-as-default \
+    --policy-arn "arn:aws:iam::$ACCOUNT_ID:policy/ironbear-agentcore-$p" --policy-document "file://$p.json"
+done
+aws iam update-assume-role-policy --role-name ironbear-agentcore-cfn-deployment \
+  --policy-document file://app-trust-policy.json
+```
 
 ## Step 3: Migrate an existing deployment
 
@@ -177,6 +211,10 @@ publish a new version.
   resources in the account. Tighten it once deploys have shown which actions are used.
 - **OAuth and API key targets aren't supported.** The gateway role has no AgentCore Identity or Secrets Manager
   permissions. Adding them means changing both the role and its boundary.
+- **Cognito is scoped by account and region, not by resource.** User pools get random IDs, so `auth-policy.json` also
+  reaches other user pools in the account.
+- **DNS changes are limited to the mail records.** `auth-policy.json` can only write `*._domainkey`, `mail` and `_dmarc`
+  under the domain, so a deploy can't touch the website's records in the same hosted zone.
 - **No deletes for retained data.** Both buckets and both log groups are `DeletionPolicy: Retain`, so neither role has
   `s3:DeleteBucket` or `logs:DeleteLogGroup`. ECR repositories are deleted with their images when an app is removed.
 - **Names are literal.** The stacks must be named `ironbear-agentcore` and `ironbear-agentcore-pipeline`, with the same
@@ -190,6 +228,9 @@ publish a new version.
   `codepipeline/template.yaml`. New `AppRepositories` entries need no change: `shared-policy.json`
   covers every `ironbear-agentcore/*` repository. The `Ecr*Stack` entries are left over from when each repository had its
   own nested stack. They match nothing now and can go the next time you publish new policy versions.
+- A new function in `agentcore/template.yaml`: add its name to `auth-policy.json` and `auth-boundary-policy.json`, and its
+  role (`ironbear-agentcore-<logical ID>Role-*`) to `auth-role-policy.json`.
+- A new permission on a function's role: add it to `auth-boundary-policy.json`.
 - A new permission on the gateway role, or a new kind of target: add it to `gateway-boundary-policy.json`.
 - A new permission on a pipeline or CodeBuild role: add it to `codepipeline-boundary-policy.json`.
 - A new resource type, or a new feature on an existing one: add its actions to the policy of the role that deploys it.

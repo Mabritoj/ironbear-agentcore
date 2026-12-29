@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   CodePipeline and CodeBuild projects (verify, deploy) for the ironbear-agentcore gateway stack
   (agentcore/template.yaml). The pipeline validates the SAM template, then deploys the stack and its
-  nested AgentCoreGatewayStack, GatewayLogsStack and ArtifactsBucketStack. Deploy with codepipeline/samconfig.toml
+  nested SesStack, CognitoStack, AgentCoreGatewayStack, GatewayLogsStack and ArtifactsBucketStack. Deploy with codepipeline/samconfig.toml
   (see samconfig.toml.example)
 
 Parameters:
@@ -33,12 +33,20 @@ Parameters:
   GatewayName:
     Type: String
     Description: GatewayName parameter of the app stack (alphanumeric and hyphens, max 48 chars).
-  CognitoDiscoveryUrl:
+  DomainName:
     Type: String
-    Description: CognitoDiscoveryUrl parameter of the app stack (OIDC discovery URL of the existing user pool).
-  CognitoClientId:
+    Description: DomainName parameter of the app stack (apex domain the sign-in emails are sent from).
+  HostedZoneId:
     Type: String
-    Description: CognitoClientId parameter of the app stack.
+    Description: HostedZoneId parameter of the app stack (Route53 hosted zone of DomainName).
+  CognitoDomainPrefix:
+    Type: String
+    Default: ironbear-auth
+    Description: CognitoDomainPrefix parameter of the app stack (sign-in page domain prefix).
+  McpCallbackUrls:
+    Type: String
+    Default: https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback
+    Description: McpCallbackUrls parameter of the app stack (comma-separated OAuth redirect URLs).
   PolicyEngineMode:
     Type: String
     AllowedValues: [LOG_ONLY, ENFORCE]
@@ -218,7 +226,7 @@ Resources:
                   # The caller (this role) still drives the CloudFormation control plane
                   # directly - these calls don't go through the execution role below.
                   # The *resource-level* work CloudFormation does while provisioning
-                  # (IAM, AgentCore, CloudWatch Logs) runs under the out-of-band
+                  # (IAM, AgentCore, Cognito, SES, CloudWatch Logs) runs under the out-of-band
                   # CfnDeployRoleArn execution role instead, via `sam deploy --role-arn`,
                   # never under this role directly.
                   - cloudformation:CreateChangeSet
@@ -240,6 +248,8 @@ Resources:
                   # (rather than a bare ${StackName}-* prefix) keeps this role away from sibling
                   # stacks that share the prefix, such as this pipeline's own stack. A new nested
                   # stack in agentcore/template.yaml must be added here and in iam/ (see iam/README.md).
+                  - !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StackName}-SesStack-*/*"
+                  - !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StackName}-CognitoStack-*/*"
                   - !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StackName}-AgentCoreGatewayStack-*/*"
                   - !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StackName}-GatewayLogsStack-*/*"
                   - !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StackName}-Ecr*Stack-*/*"
@@ -343,10 +353,14 @@ Resources:
             Value: !Ref CfnDeployRoleArn
           - Name: GATEWAY_NAME
             Value: !Ref GatewayName
-          - Name: COGNITO_DISCOVERY_URL
-            Value: !Ref CognitoDiscoveryUrl
-          - Name: COGNITO_CLIENT_ID
-            Value: !Ref CognitoClientId
+          - Name: DOMAIN_NAME
+            Value: !Ref DomainName
+          - Name: HOSTED_ZONE_ID
+            Value: !Ref HostedZoneId
+          - Name: COGNITO_DOMAIN_PREFIX
+            Value: !Ref CognitoDomainPrefix
+          - Name: MCP_CALLBACK_URLS
+            Value: !Ref McpCallbackUrls
           - Name: POLICY_ENGINE_MODE
             Value: !Ref PolicyEngineMode
           - Name: LOG_RETENTION_IN_DAYS
