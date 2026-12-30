@@ -79,6 +79,16 @@ missing one shows up as client errors even when the client then falls back and w
 
 Gateway logs go to `/aws/vendedlogs/bedrock-agentcore/gateway/APPLICATION_LOGS/<GatewayName>` (retention set by `LogRetentionInDays`). The policy engine starts empty in `LOG_ONLY` mode; add Cedar policies, review the decisions in the gateway logs, then set `PolicyEngineMode=ENFORCE`.
 
+The log holds the body of each request, so prompts and anything uploaded through a tool are stored until it expires.
+
+### Tracing
+Each gateway request is also traced: the tool, its result and where the time went. Traces need CloudWatch
+**Transaction Search**, a one-time setting for the whole account and region, turned on by hand **before** this stack
+deploys: CloudWatch > Application Signals > Transaction search > Enable, storing spans as structured logs, 1% indexed.
+Every other project in the account that sends X-Ray traces is then stored and billed that way too.
+
+The alarm `ironbear-agentcore-gateway-server-errors` goes off on any HTTP 5xx. It notifies nobody.
+
 Stack outputs: `GatewayUrl`, `GatewayId`, `UserPoolId`, `UserPoolClientId`, `SignInUrl`, `PolicyEngineId`, `LogGroupArn`, `ArtifactsBucketName`, `ArtifactsBucketArn`.
 
 ## Shared ECR repositories and artifacts bucket
@@ -103,6 +113,7 @@ This stack exports:
 | `ironbear-agentcore-gatewayrolearn` | principal in the Lambda permission |
 | `ironbear-agentcore-gatewayurl` | clients / smoke tests |
 | `ironbear-agentcore-policyengineid` / `-policyenginearn` | attaching Cedar policies |
+| `ironbear-agentcore-gatewayloggroupname` | an app's own dashboard or log queries |
 | `ironbear-agentcore-userpoolid` | a Cognito group per app, for its Cedar policy to check |
 | `ironbear-agentcore-ecr-<app>-uri` / `-arn` | runtime container image and ECR pull permission, one pair per app |
 | `ironbear-agentcore-artifactsbucketname` / `-artifactsbucketarn` | writing app files under `<app>/` |

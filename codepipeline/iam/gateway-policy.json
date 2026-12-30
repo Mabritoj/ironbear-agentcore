@@ -117,6 +117,28 @@
         "logs:DescribeDeliveryDestinations"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "GatewayAlarm",
+      "Effect": "Allow",
+      "Action": [
+        "cloudwatch:PutMetricAlarm",
+        "cloudwatch:DescribeAlarms",
+        "cloudwatch:DeleteAlarms",
+        "cloudwatch:TagResource",
+        "cloudwatch:UntagResource",
+        "cloudwatch:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:cloudwatch:us-east-1:<YOUR_ACCOUNT_ID>:alarm:ironbear-agentcore-gateway-*"
+    },
+    {
+      "Sid": "GatewayTraceDelivery",
+      "Effect": "Allow",
+      "Action": [
+        "xray:ListResourcePolicies",
+        "xray:PutResourcePolicy"
+      ],
+      "Resource": "*"
     }
   ]
 }
