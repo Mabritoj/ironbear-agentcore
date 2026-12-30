@@ -38,13 +38,12 @@ to create one ECR repository per app, and SAM CLI only expands it locally with t
 
 ## Sign-in (Cognito)
 The stack creates the IronBEAR user pool (`ironbear-users`) and points the gateway at it. Sign-in is passwordless: the
-sign-in page emails a code from `no-reply@<DomainName>`, and `handlers/cognito-triggers/` brands that email.
+sign-in page, `https://sso.<DomainName>`, emails a code from `no-reply@<DomainName>`, and `handlers/cognito-triggers/` brands that email.
 
 | Parameter | Value |
 |---|---|
-| `DomainName` | Domain the emails come from, e.g. `ironbear.dev` |
-| `HostedZoneId` | Its Route53 hosted zone. The stack adds three DKIM records, `mail.<DomainName>` (MX and SPF) and `_dmarc.<DomainName>`. The deploy fails if one of them already exists |
-| `CognitoDomainPrefix` | Sign-in page domain, `<prefix>.auth.<region>.amazoncognito.com`. Must be unused by any AWS account in the region |
+| `DomainName` | Domain the emails come from and the sign-in page sits under, e.g. `ironbear.dev`. It needs an A record of its own, which Cognito checks |
+| `HostedZoneId` | Its Route53 hosted zone. The stack adds three DKIM records, `mail.<DomainName>` (MX and SPF) and `_dmarc.<DomainName>` for email, and `sso.<DomainName>` plus its certificate check for the sign-in page. The deploy fails if one of them already exists |
 | `McpCallbackUrls` | OAuth redirect URLs of the MCP clients allowed to sign in, comma-separated, exact match. Defaults to Claude's |
 
 Cognito won't create a user pool that sends from an unverified domain, so the first deploy waits up to 15 minutes for SES

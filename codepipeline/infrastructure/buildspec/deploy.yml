@@ -43,7 +43,6 @@ phases:
             "GatewayName=$GATEWAY_NAME" \
             "DomainName=$DOMAIN_NAME" \
             "HostedZoneId=$HOSTED_ZONE_ID" \
-            "CognitoDomainPrefix=$COGNITO_DOMAIN_PREFIX" \
             "McpCallbackUrls=$MCP_CALLBACK_URLS" \
             "PolicyEngineMode=$POLICY_ENGINE_MODE" \
             "LogRetentionInDays=$LOG_RETENTION_IN_DAYS" \

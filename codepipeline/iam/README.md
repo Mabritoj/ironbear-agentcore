@@ -20,7 +20,7 @@ resources directly either, but it does control the pipeline that deploys them.
 | `shared-policy.json`                | ECR repositories and the shared artifacts bucket                                                        |
 | `gateway-role-policy.json`          | Creating, editing and passing the gateway role                                                          |
 | `gateway-boundary-policy.json`      | Permissions boundary: the most the gateway role can do. **Don't attach it**                             |
-| `auth-policy.json`                  | Cognito user pool, SES sending domain and its DNS records, the two sign-in functions                    |
+| `auth-policy.json`                  | Cognito user pool, its domain and certificate, SES sending domain, DNS records, the two sign-in functions                    |
 | `auth-role-policy.json`             | Creating, editing and passing the two functions' roles                                                  |
 | `auth-boundary-policy.json`         | Permissions boundary: the most those functions' roles can do. **Don't attach it**                       |
 | `codepipeline-policy.json`          | Pipeline, CodeBuild projects, artifact bucket, build logs                                               |
@@ -213,8 +213,10 @@ publish a new version.
   permissions. Adding them means changing both the role and its boundary.
 - **Cognito is scoped by account and region, not by resource.** User pools get random IDs, so `auth-policy.json` also
   reaches other user pools in the account.
-- **DNS changes are limited to the mail records.** `auth-policy.json` can only write `*._domainkey`, `mail` and `_dmarc`
-  under the domain, so a deploy can't touch the website's records in the same hosted zone.
+- **DNS changes are limited to the mail and sign-in records.** `auth-policy.json` can only write `*._domainkey`, `mail`,
+  `_dmarc`, `sso` and `*.sso` under the domain, so a deploy can't touch the website's records in the same hosted zone.
+- **`cloudfront:UpdateDistribution` is allowed on every distribution.** Cognito requires it to set up a custom sign-in
+  domain, and AWS documents it with `Resource: "*"`. It also reaches the website's distribution.
 - **No deletes for retained data.** Both buckets and both log groups are `DeletionPolicy: Retain`, so neither role has
   `s3:DeleteBucket` or `logs:DeleteLogGroup`. ECR repositories are deleted with their images when an app is removed.
 - **Names are literal.** The stacks must be named `ironbear-agentcore` and `ironbear-agentcore-pipeline`, with the same

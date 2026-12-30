@@ -4,7 +4,10 @@ Description: IronBEAR Cognito user pool, its sign-in page and the app client MCP
 Parameters:
   DomainName:
     Type: String
-    Description: Apex domain used to construct the sender address (e.g. ironbear.dev)
+    Description: Apex domain of the sender address and of the sign-in page, sso.<DomainName> (e.g. ironbear.dev)
+  HostedZoneId:
+    Type: String
+    Description: Route53 hosted zone ID for DomainName
   SesIdentityArn:
     Type: String
     Description: Verified SES domain identity ARN to send from
@@ -14,9 +17,6 @@ Parameters:
   CustomMessageFunctionArn:
     Type: String
     Description: ARN of the Lambda function that brands the sign-in code email
-  CognitoDomainPrefix:
-    Type: String
-    Description: Prefix of the sign-in page's domain, <prefix>.auth.<region>.amazoncognito.com
   McpCallbackUrls:
     Type: CommaDelimitedList
     Description: OAuth redirect URLs of the MCP clients allowed to sign in
@@ -61,12 +61,35 @@ Resources:
           Required: true
           Mutable: true
 
+  # Cognito serves the sign-in page through CloudFront, which only takes certificates from us-east-1.
+  SignInCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Sub 'sso.${DomainName}'
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Sub 'sso.${DomainName}'
+          HostedZoneId: !Ref HostedZoneId
+
+  # Cognito only accepts this while DomainName itself has an A record. The IronBEAR site provides it.
   SignInDomain:
     Type: AWS::Cognito::UserPoolDomain
     Properties:
       UserPoolId: !Ref IronbearUserPool
-      Domain: !Ref CognitoDomainPrefix
+      Domain: !Sub 'sso.${DomainName}'
+      CustomDomainConfig:
+        CertificateArn: !Ref SignInCertificate
       ManagedLoginVersion: 2 # the classic hosted UI (1) can't do emailed sign-in codes
+
+  SignInDomainRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub 'sso.${DomainName}'
+      Type: A
+      AliasTarget:
+        HostedZoneId: Z2FDTNDATAQYW2 # the fixed zone ID of every CloudFront alias target
+        DNSName: !GetAtt SignInDomain.CloudFrontDistribution
 
   # A public client (no secret) using the authorization code flow with PKCE, which is how MCP
   # clients sign a user in. Cognito has no dynamic client registration, so its ID is entered in
@@ -113,4 +136,4 @@ Outputs:
   DiscoveryUrl:
     Value: !Sub https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${IronbearUserPool}/.well-known/openid-configuration
   SignInUrl:
-    Value: !Sub https://${SignInDomain}.auth.${AWS::Region}.amazoncognito.com
+    Value: !Sub https://${SignInDomain}
