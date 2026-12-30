@@ -11,15 +11,10 @@ Parameters:
     Description: AgentCore Gateway name (alphanumeric and hyphens, max 48 chars)
   DomainName:
     Type: String
-    Description: Apex domain the sign-in emails are sent from (e.g. ironbear.dev)
+    Description: Apex domain the sign-in emails are sent from (e.g. ironbear.dev). The sign-in page is at sso.<DomainName>
   HostedZoneId:
     Type: String
     Description: Route53 hosted zone ID for DomainName
-  CognitoDomainPrefix:
-    Type: String
-    Default: ironbear-auth
-    AllowedPattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
-    Description: Prefix of the sign-in page's domain, <prefix>.auth.<region>.amazoncognito.com. Unique across all AWS accounts in the region
   McpCallbackUrls:
     Type: CommaDelimitedList
     Default: https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback
@@ -129,10 +124,10 @@ Resources:
       TemplateURL: infrastructure/cognito.yaml
       Parameters:
         DomainName: !Ref DomainName
+        HostedZoneId: !Ref HostedZoneId
         SesIdentityArn: !GetAtt SesStack.Outputs.SesIdentityArn
         SesConfigurationSetName: !GetAtt SesStack.Outputs.SesConfigurationSetName
         CustomMessageFunctionArn: !GetAtt CognitoTriggersFunction.Arn
-        CognitoDomainPrefix: !Ref CognitoDomainPrefix
         McpCallbackUrls: !Join [',', !Ref McpCallbackUrls]
 
   AgentCoreGatewayStack:

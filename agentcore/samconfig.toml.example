@@ -12,7 +12,6 @@ parameter_overrides = [
   "GatewayName=<gateway-name>",
   "DomainName=<YOUR_DOMAIN>",
   "HostedZoneId=<YOUR_ROUTE53_HOSTED_ZONE_ID>",
-  "CognitoDomainPrefix=ironbear-auth",
   "McpCallbackUrls=https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback",
   "PolicyEngineMode=LOG_ONLY",
   "LogRetentionInDays=30",

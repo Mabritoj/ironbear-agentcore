@@ -15,7 +15,7 @@ Source (GitHub) -> Verify -> Approve -> Deploy
 
 `agentcore/samconfig.toml` is gitignored, so the pipeline passes every `sam deploy` setting explicitly from
 the pipeline stack's parameters (`StackName`, `GatewayName`, `DomainName`, `HostedZoneId`,
-`CognitoDomainPrefix`, `McpCallbackUrls`, `PolicyEngineMode`, `LogRetentionInDays`, `AppRepositories`, `ArtifactRetentionDays`, `SamArtifactsBucketName`, `CfnDeployRoleArn`). Keep them in line
+`McpCallbackUrls`, `PolicyEngineMode`, `LogRetentionInDays`, `AppRepositories`, `ArtifactRetentionDays`, `SamArtifactsBucketName`, `CfnDeployRoleArn`). Keep them in line
 with your local `agentcore/samconfig.toml`.
 
 ## Prerequisites
@@ -25,7 +25,8 @@ with your local `agentcore/samconfig.toml`.
   (the GitHub handshake can only be completed in the console).
 - An admin identity for Step 1. After that, a deploy-only IAM user is enough for `sam deploy` in this folder.
 - An existing SAM package bucket (`SamArtifactsBucketName`).
-- A Route53 hosted zone for the domain the sign-in emails come from (`DomainName`, `HostedZoneId`).
+- A Route53 hosted zone for the domain of the sign-in page and emails (`DomainName`, `HostedZoneId`). The
+  domain itself needs an A record, which Cognito requires for a sign-in page on a subdomain.
 
 ## Step 1 - Create the IAM roles, policies and deploy user
 
@@ -78,8 +79,8 @@ user and connect your MCP client: see "Sign-in (Cognito)" in [`agentcore/README.
 For a stack that was deployed with the old `CognitoDiscoveryUrl` and `CognitoClientId` parameters. Do these in order:
 
 1. Publish the IAM changes: see "Add the sign-in policies" in [`iam/README.md`](iam/README.md).
-2. In `codepipeline/samconfig.toml`, replace the two old parameters with `DomainName`, `HostedZoneId`,
-   `CognitoDomainPrefix` and `McpCallbackUrls`, then run `sam deploy` in `codepipeline/`.
+2. In `codepipeline/samconfig.toml`, replace the two old parameters with `DomainName`, `HostedZoneId`
+   and `McpCallbackUrls`, then run `sam deploy` in `codepipeline/`.
 3. Merge to the pipeline's branch, which deploys the app stack.
 4. Add your user, and reconnect every MCP client with the new `UserPoolClientId`. Tokens from the old pool stop
    working as soon as the gateway switches.

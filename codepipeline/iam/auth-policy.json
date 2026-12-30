@@ -93,7 +93,32 @@
       "Resource": "*"
     },
     {
-      "Sid": "MailDnsRecords",
+      "Sid": "RequestCertificate",
+      "Effect": "Allow",
+      "Action": "acm:RequestCertificate",
+      "Resource": "*"
+    },
+    {
+      "Sid": "Certificates",
+      "Effect": "Allow",
+      "Action": [
+        "acm:DescribeCertificate",
+        "acm:DeleteCertificate",
+        "acm:UpdateCertificateOptions",
+        "acm:ListTagsForCertificate",
+        "acm:AddTagsToCertificate",
+        "acm:RemoveTagsFromCertificate"
+      ],
+      "Resource": "arn:aws:acm:us-east-1:<YOUR_ACCOUNT_ID>:certificate/*"
+    },
+    {
+      "Sid": "SignInDomainCdn",
+      "Effect": "Allow",
+      "Action": "cloudfront:UpdateDistribution",
+      "Resource": "*"
+    },
+    {
+      "Sid": "DnsRecords",
       "Effect": "Allow",
       "Action": "route53:ChangeResourceRecordSets",
       "Resource": "arn:aws:route53:::hostedzone/<YOUR_ROUTE53_HOSTED_ZONE_ID>",
@@ -102,7 +127,9 @@
           "route53:ChangeResourceRecordSetsNormalizedRecordNames": [
             "*._domainkey.<YOUR_DOMAIN>",
             "mail.<YOUR_DOMAIN>",
-            "_dmarc.<YOUR_DOMAIN>"
+            "_dmarc.<YOUR_DOMAIN>",
+            "sso.<YOUR_DOMAIN>",
+            "*.sso.<YOUR_DOMAIN>"
           ]
         }
       }

@@ -39,10 +39,6 @@ Parameters:
   HostedZoneId:
     Type: String
     Description: HostedZoneId parameter of the app stack (Route53 hosted zone of DomainName).
-  CognitoDomainPrefix:
-    Type: String
-    Default: ironbear-auth
-    Description: CognitoDomainPrefix parameter of the app stack (sign-in page domain prefix).
   McpCallbackUrls:
     Type: String
     Default: https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback
@@ -336,7 +332,7 @@ Resources:
     Properties:
       Name: !Sub "${ProjectShortName}-deploy"
       ServiceRole: !GetAtt CodeBuildDeployRole.Arn
-      TimeoutInMinutes: 30
+      TimeoutInMinutes: 60 # a first deploy waits for SES, a certificate and the sign-in domain
       Artifacts:
         Type: CODEPIPELINE
       Environment:
@@ -357,8 +353,6 @@ Resources:
             Value: !Ref DomainName
           - Name: HOSTED_ZONE_ID
             Value: !Ref HostedZoneId
-          - Name: COGNITO_DOMAIN_PREFIX
-            Value: !Ref CognitoDomainPrefix
           - Name: MCP_CALLBACK_URLS
             Value: !Ref McpCallbackUrls
           - Name: POLICY_ENGINE_MODE
