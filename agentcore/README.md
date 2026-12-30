@@ -70,6 +70,11 @@ Enter the URL exactly as the output shows it: Cognito only issues a token for th
 Another MCP client needs its redirect URL added to `McpCallbackUrls`. A client that runs on your computer has to use a
 fixed port, because Cognito compares the whole URL.
 
+### MCP versions
+The gateway accepts the MCP versions listed under `SupportedVersions` in `infrastructure/agentcore-gateway.yaml`, and
+rejects others with HTTP 400 (`Unsupported protocol version` in its log). Clients try their newest version first, so a
+missing one shows up as client errors even when the client then falls back and works.
+
 ## Logs and policy engine
 
 Gateway logs go to `/aws/vendedlogs/bedrock-agentcore/gateway/APPLICATION_LOGS/<GatewayName>` (retention set by `LogRetentionInDays`). The policy engine starts empty in `LOG_ONLY` mode; add Cedar policies, review the decisions in the gateway logs, then set `PolicyEngineMode=ENFORCE`.

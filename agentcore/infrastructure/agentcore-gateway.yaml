@@ -68,6 +68,13 @@ Resources:
       ProtocolType: MCP
       ProtocolConfiguration:
         Mcp:
+          # Updates replace this whole list, so removing a version cuts off the clients that use it.
+          # A client asking for a version that isn't here gets HTTP 400.
+          SupportedVersions:
+            - '2025-03-26'
+            - '2025-06-18'
+            - '2025-11-25'
+            - '2026-07-28'
           StreamingConfiguration:
             EnableResponseStreaming: true
       AuthorizerType: CUSTOM_JWT
