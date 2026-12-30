@@ -81,6 +81,21 @@ Gateway logs go to `/aws/vendedlogs/bedrock-agentcore/gateway/APPLICATION_LOGS/<
 
 The log holds the body of each request, so prompts and anything uploaded through a tool are stored until it expires.
 
+### Dashboard
+`ironbear-agentcore-gateway` in CloudWatch covers every app: each tool call with its user, client app, input, policy
+decision, outcome and time, then totals by tool and by user, rejected calls, and the most common problems.
+
+- It needs nothing from the apps. A new target shows up by itself.
+- **Input** is the first 500 characters of the tool's arguments, so a prompt shows here if it is one of them.
+- **User** is the Cognito user ID. To get the person behind it:
+
+  ```bash
+  aws cognito-idp list-users --region us-east-1 --user-pool-id <user pool id> --filter 'sub = "<user id>"'
+  ```
+
+- **rejected** is the policy saying no, **failed** is the gateway or a target breaking, and **tool_errors** is the tool
+  itself answering with an error.
+
 ### Tracing
 Each gateway request is also traced: the tool, its result and where the time went. Traces need CloudWatch
 **Transaction Search**, a one-time setting for the whole account and region, turned on by hand **before** this stack
