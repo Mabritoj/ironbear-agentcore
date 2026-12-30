@@ -35,7 +35,7 @@
           "iam:PermissionsBoundary": "arn:aws:iam::<YOUR_ACCOUNT_ID>:policy/ironbear-agentcore-auth-boundary-policy",
           "iam:PolicyARN": [
             "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
-            "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"
+            "arn:aws:iam::aws:policy/AWSXrayWriteOnlyAccess"
           ]
         }
       }
