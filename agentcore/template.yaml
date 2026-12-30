@@ -218,6 +218,8 @@ Outputs:
   UserPoolId:
     Description: IronBEAR user pool; users are added with aws cognito-idp admin-create-user
     Value: !GetAtt CognitoStack.Outputs.UserPoolId
+    Export:
+      Name: ironbear-agentcore-userpoolid
   UserPoolClientId:
     Description: OAuth client ID to enter in an MCP client
     Value: !GetAtt CognitoStack.Outputs.UserPoolClientId

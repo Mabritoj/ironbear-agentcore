@@ -103,6 +103,7 @@ This stack exports:
 | `ironbear-agentcore-gatewayrolearn` | principal in the Lambda permission |
 | `ironbear-agentcore-gatewayurl` | clients / smoke tests |
 | `ironbear-agentcore-policyengineid` / `-policyenginearn` | attaching Cedar policies |
+| `ironbear-agentcore-userpoolid` | a Cognito group per app, for its Cedar policy to check |
 | `ironbear-agentcore-ecr-<app>-uri` / `-arn` | runtime container image and ECR pull permission, one pair per app |
 | `ironbear-agentcore-artifactsbucketname` / `-artifactsbucketarn` | writing app files under `<app>/` |
 
