@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: CloudWatch Logs group and vended log delivery for AgentCore Gateway application logs
+Description: CloudWatch Logs group, vended log delivery, trace delivery and an error alarm for the AgentCore Gateway
 
 Parameters:
   GatewayName:
@@ -8,7 +8,7 @@ Parameters:
     Type: String
   LogRetentionInDays:
     Type: Number
-    Default: 90
+    Default: 30
 
 Resources:
   # Log groups used for vended log delivery must start with /aws/vendedlogs/.
@@ -44,6 +44,46 @@ Resources:
       DeliverySourceName: !Ref GatewayLogDeliverySource
       DeliveryDestinationArn: !GetAtt GatewayLogDeliveryDestination.Arn
 
+  # One trace per request: the tool, its result and where the time went. Creating this delivery fails until CloudWatch
+  # Transaction Search is on for the account, which is done by hand (see README).
+  GatewayTraceDeliverySource:
+    Type: AWS::Logs::DeliverySource
+    Properties:
+      Name: !Sub ${GatewayName}-traces
+      ResourceArn: !Ref GatewayArn
+      LogType: TRACES
+
+  GatewayTraceDeliveryDestination:
+    Type: AWS::Logs::DeliveryDestination
+    Properties:
+      Name: !Sub ${GatewayName}-traces-xray
+      DeliveryDestinationType: XRAY # managed by AWS, so there is no DestinationResourceArn
+
+  GatewayTraceDelivery:
+    Type: AWS::Logs::Delivery
+    DependsOn: GatewayLogDelivery # one at a time: both change the gateway's delivery settings
+    Properties:
+      DeliverySourceName: !Ref GatewayTraceDeliverySource
+      DeliveryDestinationArn: !GetAtt GatewayTraceDeliveryDestination.Arn
+
+  # No actions: it only shows its state in CloudWatch. A Metrics Insights query, so it covers every tool and method.
+  ServerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ironbear-agentcore-gateway-server-errors
+      AlarmDescription: The gateway or a target behind it failed (HTTP 5xx). Client errors and policy denials don't count
+      Metrics:
+        - Id: errors
+          Expression: !Sub SELECT SUM(SystemErrors) FROM "AWS/Bedrock-AgentCore" WHERE "Resource" = '${GatewayArn}'
+          Period: 300
+          ReturnData: true
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
 Outputs:
+  LogGroupName:
+    Value: !Ref GatewayLogGroup
   LogGroupArn:
     Value: !GetAtt GatewayLogGroup.Arn
