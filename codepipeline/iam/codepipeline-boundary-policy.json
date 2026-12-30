@@ -65,6 +65,8 @@
       ],
       "Resource": [
         "arn:aws:cloudformation:us-east-1:<YOUR_ACCOUNT_ID>:stack/ironbear-agentcore/*",
+        "arn:aws:cloudformation:us-east-1:<YOUR_ACCOUNT_ID>:stack/ironbear-agentcore-SesStack-*/*",
+        "arn:aws:cloudformation:us-east-1:<YOUR_ACCOUNT_ID>:stack/ironbear-agentcore-CognitoStack-*/*",
         "arn:aws:cloudformation:us-east-1:<YOUR_ACCOUNT_ID>:stack/ironbear-agentcore-AgentCoreGatewayStack-*/*",
         "arn:aws:cloudformation:us-east-1:<YOUR_ACCOUNT_ID>:stack/ironbear-agentcore-GatewayLogsStack-*/*",
         "arn:aws:cloudformation:us-east-1:<YOUR_ACCOUNT_ID>:stack/ironbear-agentcore-Ecr*Stack-*/*",

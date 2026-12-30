@@ -3,18 +3,27 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform:
   - AWS::LanguageExtensions
   - AWS::Serverless-2016-10-31
-Description: ironbear-agentcore - AgentCore Gateway using an existing Cognito user pool for JWT auth, plus the ECR repositories and artifacts bucket shared by AgentCore apps
+Description: ironbear-agentcore - AgentCore Gateway with its own Cognito user pool for JWT auth, plus the ECR repositories and artifacts bucket shared by AgentCore apps
 
 Parameters:
   GatewayName:
     Type: String
     Description: AgentCore Gateway name (alphanumeric and hyphens, max 48 chars)
-  CognitoDiscoveryUrl:
+  DomainName:
     Type: String
-    Description: OIDC discovery URL of the existing Cognito user pool (ends in /.well-known/openid-configuration)
-  CognitoClientId:
+    Description: Apex domain the sign-in emails are sent from (e.g. ironbear.dev)
+  HostedZoneId:
     Type: String
-    Description: Existing Cognito app client ID allowed to call the gateway
+    Description: Route53 hosted zone ID for DomainName
+  CognitoDomainPrefix:
+    Type: String
+    Default: ironbear-auth
+    AllowedPattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+    Description: Prefix of the sign-in page's domain, <prefix>.auth.<region>.amazoncognito.com. Unique across all AWS accounts in the region
+  McpCallbackUrls:
+    Type: CommaDelimitedList
+    Default: https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback
+    Description: OAuth redirect URLs of the MCP clients allowed to sign in (exact match). The defaults are Claude's
   PolicyEngineMode:
     Type: String
     AllowedValues: [LOG_ONLY, ENFORCE]
@@ -40,17 +49,110 @@ Globals:
     Timeout: 30 # one second above API Gateway's 29s integration timeout
     MemorySize: 256 # chosen deliberately as a starting point; tune per function
     Tracing: Active
+    # Caps what any function role can ever do, whatever its own policies say. Created by hand
+    # (codepipeline/iam/auth-boundary-policy.json) and must exist before this stack deploys.
+    PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/ironbear-agentcore-auth-boundary-policy
 
 Resources:
+  # Sign-in: the sending domain, the user pool and the two functions they need. Nothing here uses the
+  # gateway, so it is all in place before the gateway's authorizer points at it.
+  SesStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: infrastructure/ses.yaml
+      Parameters:
+        DomainName: !Ref DomainName
+        HostedZoneId: !Ref HostedZoneId
+
+  SesVerificationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: ironbear-agentcore-ses-verification
+      Description: Holds the deploy until SES has verified the sending domain
+      CodeUri: handlers/ses-verification/
+      Handler: index.handler
+      MemorySize: 128
+      Timeout: 900 # the maximum: SES usually verifies within minutes of the DNS records appearing
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: ses:GetEmailIdentity
+              Resource: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${DomainName}
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        # sam build doesn't carry package.json's "type": "module" into the bundle; .mjs is always ESM.
+        OutExtension:
+          - .js=.mjs
+        External:
+          - '@aws-sdk/*' # part of the Lambda runtime
+
+  # Cognito won't create a pool that sends from an unverified domain, and CloudFormation calls the
+  # domain created before SES has checked its DNS records.
+  SesVerification:
+    Type: Custom::SesVerification
+    Properties:
+      ServiceToken: !GetAtt SesVerificationFunction.Arn
+      ServiceTimeout: '960'
+      DomainName: !Ref DomainName
+      IdentityArn: !GetAtt SesStack.Outputs.SesIdentityArn # waits for the DNS records
+
+  CognitoTriggersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: ironbear-agentcore-cognito-triggers
+      Description: Brands the sign-in code email
+      CodeUri: handlers/cognito-triggers/
+      Handler: index.handler
+      MemorySize: 128
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+
+  CognitoTriggersInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref CognitoTriggersFunction
+      Action: lambda:InvokeFunction
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt CognitoStack.Outputs.UserPoolArn
+
+  CognitoStack:
+    Type: AWS::CloudFormation::Stack
+    DependsOn: SesVerification
+    Properties:
+      TemplateURL: infrastructure/cognito.yaml
+      Parameters:
+        DomainName: !Ref DomainName
+        SesIdentityArn: !GetAtt SesStack.Outputs.SesIdentityArn
+        SesConfigurationSetName: !GetAtt SesStack.Outputs.SesConfigurationSetName
+        CustomMessageFunctionArn: !GetAtt CognitoTriggersFunction.Arn
+        CognitoDomainPrefix: !Ref CognitoDomainPrefix
+        McpCallbackUrls: !Join [',', !Ref McpCallbackUrls]
+
   AgentCoreGatewayStack:
     Type: AWS::CloudFormation::Stack
     Properties:
       TemplateURL: infrastructure/agentcore-gateway.yaml
       Parameters:
         GatewayName: !Ref GatewayName
-        CognitoDiscoveryUrl: !Ref CognitoDiscoveryUrl
-        CognitoClientId: !Ref CognitoClientId
+        CognitoDiscoveryUrl: !GetAtt CognitoStack.Outputs.DiscoveryUrl
+        CognitoClientId: !GetAtt CognitoStack.Outputs.UserPoolClientId
         PolicyEngineMode: !Ref PolicyEngineMode
+
+  # MCP clients name the gateway's URL as the OAuth "resource" when they sign in. Cognito only issues
+  # a token for a resource it knows: without this the sign-in fails at the code exchange.
+  GatewayResourceServer:
+    Type: AWS::Cognito::UserPoolResourceServer
+    Properties:
+      UserPoolId: !GetAtt CognitoStack.Outputs.UserPoolId
+      Name: ironbear-agentcore-gateway
+      Identifier: !GetAtt AgentCoreGatewayStack.Outputs.GatewayUrl
 
   GatewayLogsStack:
     Type: AWS::CloudFormation::Stack
@@ -118,6 +220,15 @@ Outputs:
     Value: !GetAtt AgentCoreGatewayStack.Outputs.PolicyEngineArn
     Export:
       Name: ironbear-agentcore-policyenginearn
+  UserPoolId:
+    Description: IronBEAR user pool; users are added with aws cognito-idp admin-create-user
+    Value: !GetAtt CognitoStack.Outputs.UserPoolId
+  UserPoolClientId:
+    Description: OAuth client ID to enter in an MCP client
+    Value: !GetAtt CognitoStack.Outputs.UserPoolClientId
+  SignInUrl:
+    Description: Base URL of the sign-in page
+    Value: !GetAtt CognitoStack.Outputs.SignInUrl
   LogGroupArn:
     Value: !GetAtt GatewayLogsStack.Outputs.LogGroupArn
   Fn::ForEach::AppRepositoryOutputs:

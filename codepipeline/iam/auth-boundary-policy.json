@@ -1,0 +1,33 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Logs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": [
+        "arn:aws:logs:us-east-1:<YOUR_ACCOUNT_ID>:log-group:/aws/lambda/ironbear-agentcore-cognito-triggers*",
+        "arn:aws:logs:us-east-1:<YOUR_ACCOUNT_ID>:log-group:/aws/lambda/ironbear-agentcore-ses-verification*"
+      ]
+    },
+    {
+      "Sid": "Tracing",
+      "Effect": "Allow",
+      "Action": [
+        "xray:PutTraceSegments",
+        "xray:PutTelemetryRecords"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CheckSendingDomain",
+      "Effect": "Allow",
+      "Action": "ses:GetEmailIdentity",
+      "Resource": "arn:aws:ses:us-east-1:<YOUR_ACCOUNT_ID>:identity/<YOUR_DOMAIN>"
+    }
+  ]
+}

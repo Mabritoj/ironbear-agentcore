@@ -1,21 +1,21 @@
 # ironbear-agentcore CodePipeline - setup runbook
 
-CodePipeline (V2) that validates and deploys the SAM stack in `agentcore/` (the AgentCore Gateway, its log
-delivery, and the shared ECR repositories and artifacts bucket).
+CodePipeline (V2) that validates and deploys the SAM stack in `agentcore/` (the Cognito user pool, the
+AgentCore Gateway, its log delivery, and the shared ECR repositories and artifacts bucket).
 
 ```
 Source (GitHub) -> Verify -> Approve -> Deploy
                                           Deploy_Gateway  sam build + sam deploy of agentcore/template.yaml
 ```
 
-- **Verify** runs `sam validate --lint` against `agentcore/template.yaml`.
+- **Verify** lints the templates, type-checks and tests the functions, and runs `sam build`.
 - **Approve** is automatic by default; set `EnableManualApproval=true` for a manual gate.
 - **Deploy** runs `sam deploy` with `--role-arn <CfnDeployRoleArn>`, so CloudFormation (not the CodeBuild
-  role) creates the gateway, policy engine, gateway role and log delivery.
+  role) creates the user pool, gateway, policy engine, gateway role and log delivery.
 
 `agentcore/samconfig.toml` is gitignored, so the pipeline passes every `sam deploy` setting explicitly from
-the pipeline stack's parameters (`StackName`, `GatewayName`, `CognitoDiscoveryUrl`, `CognitoClientId`,
-`PolicyEngineMode`, `LogRetentionInDays`, `AppRepositories`, `ArtifactRetentionDays`, `SamArtifactsBucketName`, `CfnDeployRoleArn`). Keep them in line
+the pipeline stack's parameters (`StackName`, `GatewayName`, `DomainName`, `HostedZoneId`,
+`CognitoDomainPrefix`, `McpCallbackUrls`, `PolicyEngineMode`, `LogRetentionInDays`, `AppRepositories`, `ArtifactRetentionDays`, `SamArtifactsBucketName`, `CfnDeployRoleArn`). Keep them in line
 with your local `agentcore/samconfig.toml`.
 
 ## Prerequisites
@@ -25,7 +25,7 @@ with your local `agentcore/samconfig.toml`.
   (the GitHub handshake can only be completed in the console).
 - An admin identity for Step 1. After that, a deploy-only IAM user is enough for `sam deploy` in this folder.
 - An existing SAM package bucket (`SamArtifactsBucketName`).
-- An existing Cognito user pool and app client for the gateway's JWT auth.
+- A Route53 hosted zone for the domain the sign-in emails come from (`DomainName`, `HostedZoneId`).
 
 ## Step 1 - Create the IAM roles, policies and deploy user
 
@@ -35,7 +35,7 @@ Follow [`iam/README.md`](iam/README.md). It creates, by hand:
   `sam deploy --role-arn` for the app stack. Its ARN goes in `CfnDeployRoleArn`.
 - **Pipeline deploy role** (`ironbear-agentcore-codepipeline-cfn-deployment`): used when you deploy this
   pipeline stack yourself. Its ARN goes in `role_arn` in `codepipeline/samconfig.toml`.
-- **Permissions boundaries** (`ironbear-agentcore-gateway-boundary-policy` and
+- **Permissions boundaries** (`ironbear-agentcore-gateway-boundary-policy`, `ironbear-agentcore-auth-boundary-policy` and
   `ironbear-agentcore-codepipeline-boundary-policy`): the templates set them on the roles they create, so
   deploys fail without them.
 - **An IAM user** that can deploy this pipeline stack and nothing else.
@@ -70,7 +70,19 @@ aws logs tail /aws/codebuild/ironbear-agentcore --follow --region us-east-1
 ```
 
 The first run creates the app stack and exports the `ironbear-agentcore-*` values that consumer stacks
-import.
+import. It can take 15 minutes longer than later runs, while SES verifies the sending domain. Then add your
+user and connect your MCP client: see "Sign-in (Cognito)" in [`agentcore/README.md`](../agentcore/README.md).
+
+## Switching an existing gateway to its own user pool
+
+For a stack that was deployed with the old `CognitoDiscoveryUrl` and `CognitoClientId` parameters. Do these in order:
+
+1. Publish the IAM changes: see "Add the sign-in policies" in [`iam/README.md`](iam/README.md).
+2. In `codepipeline/samconfig.toml`, replace the two old parameters with `DomainName`, `HostedZoneId`,
+   `CognitoDomainPrefix` and `McpCallbackUrls`, then run `sam deploy` in `codepipeline/`.
+3. Merge to the pipeline's branch, which deploys the app stack.
+4. Add your user, and reconnect every MCP client with the new `UserPoolClientId`. Tokens from the old pool stop
+   working as soon as the gateway switches.
 
 ## Day-2 operations
 

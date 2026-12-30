@@ -2,6 +2,9 @@ version: 0.2
 
 env:
   shell: bash
+  variables:
+    SAM_CLI_TELEMETRY: "0"
+    CI: "true"
 
 phases:
   install:
@@ -11,7 +14,18 @@ phases:
     commands:
       # Brings its own compatible cfn-lint, which sam validate --lint uses.
       - pip install "aws-sam-cli>=1.175.0"
+      - bash "$CODEBUILD_SRC_DIR/codepipeline/infrastructure/scripts/install-node.sh"
   build:
     commands:
-      - cd "$CODEBUILD_SRC_DIR/agentcore"
-      - sam validate --lint --region "${AWS_REGION:-$AWS_DEFAULT_REGION}"
+      - |
+        set -euo pipefail
+        cd "$CODEBUILD_SRC_DIR/agentcore"
+        export PATH="$PWD/node_modules/.bin:$PATH" # esbuild, for sam build
+        REGION="${AWS_REGION:-$AWS_DEFAULT_REGION}"
+
+        sam validate --lint --region "$REGION"
+        # sam validate reads only the root template.
+        cfn-lint --regions "$REGION" --template infrastructure/*.yaml
+        npm run typecheck
+        npm test
+        sam build --language-extensions
