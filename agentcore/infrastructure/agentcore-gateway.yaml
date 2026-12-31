@@ -112,7 +112,7 @@ Resources:
         - DomainName: !Sub 'mcp.${DomainName}'
           HostedZoneId: !Ref HostedZoneId
 
-  # Passes everything through and caches nothing. The gateway's own address keeps working and checks the same sign-in.
+  # Passes everything but the icon to the gateway, uncached. The gateway's own address keeps working and checks the same sign-in.
   GatewayDistribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -138,6 +138,18 @@ Resources:
               # Seconds to wait for the gateway to answer. Image calls are slow; this is the most CloudFront allows
               # without a quota increase.
               OriginReadTimeout: 120
+          - Id: Website
+            DomainName: !Ref DomainName
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+        # The gateway has no icon of its own, so a client that asks this address for one gets the website's.
+        CacheBehaviors:
+          - PathPattern: /favicon.ico
+            TargetOriginId: Website
+            ViewerProtocolPolicy: https-only
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # AWS managed "CachingOptimized"
         DefaultCacheBehavior:
           TargetOriginId: Gateway
           ViewerProtocolPolicy: https-only

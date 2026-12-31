@@ -77,6 +77,7 @@ client signs in.
 
 - **Slow tools:** CloudFront gives up when the gateway sends nothing for 120 seconds. A tool that streams progress can
   run longer, because each piece restarts the clock. AWS raises the limit on request.
+- **Icon:** `/favicon.ico` comes from the website at `https://<DomainName>`.
 - **The old address still answers**, with the same sign-in check, but it sends clients to this domain to sign in. A client
   set up with it has to be added again with the new one.
 
