@@ -11,7 +11,7 @@ Parameters:
     Description: AgentCore Gateway name (alphanumeric and hyphens, max 48 chars)
   DomainName:
     Type: String
-    Description: Apex domain the sign-in emails are sent from (e.g. ironbear.dev). The sign-in page is at sso.<DomainName>
+    Description: Apex domain the sign-in emails are sent from (e.g. ironbear.dev). The sign-in page is at sso.<DomainName> and the gateway at mcp.<DomainName>
   HostedZoneId:
     Type: String
     Description: Route53 hosted zone ID for DomainName
@@ -136,12 +136,22 @@ Resources:
       TemplateURL: infrastructure/agentcore-gateway.yaml
       Parameters:
         GatewayName: !Ref GatewayName
+        DomainName: !Ref DomainName
+        HostedZoneId: !Ref HostedZoneId
         CognitoDiscoveryUrl: !GetAtt CognitoStack.Outputs.DiscoveryUrl
         CognitoClientId: !GetAtt CognitoStack.Outputs.UserPoolClientId
         PolicyEngineMode: !Ref PolicyEngineMode
 
   # MCP clients name the gateway's URL as the OAuth "resource" when they sign in. Cognito only issues
   # a token for a resource it knows: without this the sign-in fails at the code exchange.
+  GatewayDomainResourceServer:
+    Type: AWS::Cognito::UserPoolResourceServer
+    Properties:
+      UserPoolId: !GetAtt CognitoStack.Outputs.UserPoolId
+      Name: ironbear-agentcore-gateway-domain
+      Identifier: !Sub 'https://mcp.${DomainName}/mcp'
+
+  # The gateway's own address, for clients that signed in before it had a domain.
   GatewayResourceServer:
     Type: AWS::Cognito::UserPoolResourceServer
     Properties:
@@ -186,6 +196,9 @@ Resources:
         ArtifactRetentionDays: !Ref ArtifactRetentionDays
 
 Outputs:
+  ConnectorUrl:
+    Description: Address to give MCP clients such as Claude
+    Value: !Sub 'https://mcp.${DomainName}/mcp'
   # Exports are the contract with consumer stacks (other repos adding gateway targets).
   # Renaming or removing one fails while any stack imports it.
   GatewayUrl:
