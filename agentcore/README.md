@@ -10,7 +10,7 @@ infrastructure/ses.yaml               # SES sending domain and its DNS records
 infrastructure/cognito.yaml           # IronBEAR user pool, sign-in page and the app client MCP clients use
 handlers/cognito-triggers/            # brands the sign-in code email
 handlers/ses-verification/            # holds the deploy until SES has verified the domain
-infrastructure/agentcore-gateway.yaml # gateway IAM role, policy engine (LOG_ONLY), Gateway with response streaming
+infrastructure/agentcore-gateway.yaml # gateway IAM role, policy engine, Gateway with response streaming, its domain (CloudFront)
 infrastructure/gateway-logs.yaml      # CloudWatch log group + vended log delivery (APPLICATION_LOGS)
 infrastructure/artifacts-bucket.yaml  # shared S3 bucket for app-generated files
 samconfig.toml                        # deploy config (copy from samconfig.toml.example)
@@ -43,7 +43,7 @@ sign-in page, `https://sso.<DomainName>`, emails a code from `no-reply@<DomainNa
 | Parameter | Value |
 |---|---|
 | `DomainName` | Domain the emails come from and the sign-in page sits under, e.g. `ironbear.dev`. It needs an A record of its own, which Cognito checks |
-| `HostedZoneId` | Its Route53 hosted zone. The stack adds three DKIM records, `mail.<DomainName>` (MX and SPF) and `_dmarc.<DomainName>` for email, and `sso.<DomainName>` plus its certificate check for the sign-in page. The deploy fails if one of them already exists |
+| `HostedZoneId` | Its Route53 hosted zone. The stack adds three DKIM records, `mail.<DomainName>` (MX and SPF) and `_dmarc.<DomainName>` for email, and `sso.<DomainName>` plus its certificate check for the sign-in page, and the same for the gateway at `mcp.<DomainName>`. The deploy fails if one of them already exists |
 | `McpCallbackUrls` | OAuth redirect URLs of the MCP clients allowed to sign in, comma-separated, exact match. Defaults to Claude's |
 
 Cognito won't create a user pool that sends from an unverified domain, so the first deploy waits up to 15 minutes for SES
@@ -63,12 +63,23 @@ aws cognito-idp admin-create-user \
 ```
 
 ### Connect an MCP client
-In Claude, add a custom connector with the `GatewayUrl` output as its URL and, under the advanced settings, the
+In Claude, add a custom connector with the `ConnectorUrl` output as its URL and, under the advanced settings, the
 `UserPoolClientId` output as the OAuth client ID. Leave the client secret empty: the client is public and uses PKCE.
 Enter the URL exactly as the output shows it: Cognito only issues a token for that exact address.
 
 Another MCP client needs its redirect URL added to `McpCallbackUrls`. A client that runs on your computer has to use a
 fixed port, because Cognito compares the whole URL.
+
+### The gateway's address
+Clients connect to `https://mcp.<DomainName>/mcp`. AWS doesn't serve custom domains for a gateway, so CloudFront passes
+requests on to the gateway's own `amazonaws.com` address, and `DomainOverride` makes the gateway name this domain when a
+client signs in.
+
+- **Slow tools:** CloudFront gives up when the gateway sends nothing for 120 seconds. A tool that streams progress can
+  run longer, because each piece restarts the clock. AWS raises the limit on request.
+- **Icon:** `/favicon.ico` comes from the website at `https://<DomainName>`.
+- **The old address still answers**, with the same sign-in check, but it sends clients to this domain to sign in. A client
+  set up with it has to be added again with the new one.
 
 ### MCP versions
 The gateway accepts the MCP versions listed under `SupportedVersions` in `infrastructure/agentcore-gateway.yaml`, and
@@ -81,6 +92,21 @@ Gateway logs go to `/aws/vendedlogs/bedrock-agentcore/gateway/APPLICATION_LOGS/<
 
 The log holds the body of each request, so prompts and anything uploaded through a tool are stored until it expires.
 
+### Dashboard
+`ironbear-agentcore-gateway` in CloudWatch covers every app: each tool call with its user, client app, input, policy
+decision, outcome and time, then totals by tool and by user, rejected calls, and the most common problems.
+
+- It needs nothing from the apps. A new target shows up by itself.
+- **Input** is the first 500 characters of the tool's arguments, so a prompt shows here if it is one of them.
+- **User** is the Cognito user ID. To get the person behind it:
+
+  ```bash
+  aws cognito-idp list-users --region us-east-1 --user-pool-id <user pool id> --filter 'sub = "<user id>"'
+  ```
+
+- **rejected** is the policy saying no, **failed** is the gateway or a target breaking, and **tool_errors** is the tool
+  itself answering with an error.
+
 ### Tracing
 Each gateway request is also traced: the tool, its result and where the time went. Traces need CloudWatch
 **Transaction Search**, a one-time setting for the whole account and region, turned on by hand **before** this stack
@@ -89,7 +115,7 @@ Every other project in the account that sends X-Ray traces is then stored and bi
 
 The alarm `ironbear-agentcore-gateway-server-errors` goes off on any HTTP 5xx. It notifies nobody.
 
-Stack outputs: `GatewayUrl`, `GatewayId`, `UserPoolId`, `UserPoolClientId`, `SignInUrl`, `PolicyEngineId`, `LogGroupArn`, `ArtifactsBucketName`, `ArtifactsBucketArn`.
+Stack outputs: `ConnectorUrl`, `GatewayUrl`, `GatewayId`, `UserPoolId`, `UserPoolClientId`, `SignInUrl`, `PolicyEngineId`, `LogGroupArn`, `ArtifactsBucketName`, `ArtifactsBucketArn`.
 
 ## Shared ECR repositories and artifacts bucket
 - **ECR:** each name in `AppRepositories` (comma-separated, lowercase letters and digits only) gets the

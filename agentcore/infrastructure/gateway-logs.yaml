@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: CloudWatch Logs group, vended log delivery, trace delivery and an error alarm for the AgentCore Gateway
+Description: CloudWatch Logs group, vended log delivery, trace delivery, an error alarm and a dashboard for the AgentCore Gateway
 
 Parameters:
   GatewayName:
@@ -81,6 +81,45 @@ Resources:
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
+
+  # Every app's calls, read from the gateway log. One request writes several entries with the same request_id: its body
+  # (tool, input, client app), the policy decision (user) and the outcome. The queries put them back together. The empty
+  # strings are there because sortsLast then picks the one entry that has a value.
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: ironbear-agentcore-gateway
+      DashboardBody: !Sub |
+          {"widgets": [
+            {"type": "alarm", "x": 0, "y": 0, "width": 24, "height": 2, "properties": {
+              "title": "Alarms", "alarms": ["${ServerErrorsAlarm.Arn}"]}},
+            {"type": "log", "x": 0, "y": 2, "width": 12, "height": 6, "properties": {
+              "region": "${AWS::Region}", "title": "Tool calls per day", "view": "bar",
+              "query": "SOURCE '${GatewayLogGroup}' | parse body.requestBody /name=(?<p_tool>[A-Za-z0-9-]+___[A-Za-z0-9_-]+)/ | filter ispresent(p_tool) | stats count(*) as calls by bin(1d)"}},
+            {"type": "metric", "x": 12, "y": 2, "width": 12, "height": 6, "properties": {
+              "region": "${AWS::Region}", "title": "Time per request (ms), all request types", "view": "timeSeries", "period": 3600,
+              "metrics": [
+                [{"expression": "SELECT AVG(Duration) FROM \"AWS/Bedrock-AgentCore\" WHERE \"Resource\" = '${GatewayArn}'", "label": "Whole request", "id": "d"}],
+                [{"expression": "SELECT AVG(TargetExecutionTime) FROM \"AWS/Bedrock-AgentCore\" WHERE \"Resource\" = '${GatewayArn}'", "label": "Spent in the app", "id": "e"}]]}},
+            {"type": "log", "x": 0, "y": 8, "width": 24, "height": 9, "properties": {
+              "region": "${AWS::Region}", "title": "Tool calls: who, what, and what happened", "view": "table",
+              "query": "SOURCE '${GatewayLogGroup}' | parse body.requestBody /name=(?<p_tool>[A-Za-z0-9-]+___[A-Za-z0-9_-]+)/ | parse body.requestBody /arguments=[{](?<p_input>[\\s\\S]{0,500})/ | parse body.requestBody /clientInfo=[{]name=(?<p_app>[^,}]+)/ | parse body.responseBody /isError\"?[=:] *(?<p_tool_error>true)/ | parse @message /\"isError\": *(?<p_error>true), *\"log\": *\"(?<p_problem>[^\"]+)\"/ | fields coalesce(p_tool, '') as f_tool, coalesce(p_input, '') as f_input, coalesce(p_app, '') as f_app, coalesce(p_problem, '') as f_problem, coalesce(body.policy.principal.entityId, '') as f_user, coalesce(body.policy.decision, '') as f_decision, coalesce(body.policy.reason, '') as f_reason, strcontains(coalesce(p_error, ''), 'true') as f_error, strcontains(coalesce(p_tool_error, ''), 'true') as f_tool_error, strcontains(coalesce(body.policy.decision, ''), 'DENY') as f_denied | stats min(@timestamp) as t, sortsLast(f_user) as user_id, sortsLast(f_app) as app, sortsLast(f_tool) as tool_name, sortsLast(f_decision) as decision, sortsLast(f_problem) as problem, max(f_tool_error) as tool_error, (max(@timestamp) - min(@timestamp)) / 1000 as seconds, sortsLast(f_input) as input by request_id | filter tool_name != '' | fields fromMillis(t) as time | sort t desc | limit 100 | display time, user_id, app, tool_name, decision, problem, tool_error, seconds, input"}},
+            {"type": "log", "x": 0, "y": 17, "width": 24, "height": 6, "properties": {
+              "region": "${AWS::Region}", "title": "By tool", "view": "table",
+              "query": "SOURCE '${GatewayLogGroup}' | parse body.requestBody /name=(?<p_tool>[A-Za-z0-9-]+___[A-Za-z0-9_-]+)/ | parse body.requestBody /arguments=[{](?<p_input>[\\s\\S]{0,500})/ | parse body.requestBody /clientInfo=[{]name=(?<p_app>[^,}]+)/ | parse body.responseBody /isError\"?[=:] *(?<p_tool_error>true)/ | parse @message /\"isError\": *(?<p_error>true), *\"log\": *\"(?<p_problem>[^\"]+)\"/ | fields coalesce(p_tool, '') as f_tool, coalesce(p_input, '') as f_input, coalesce(p_app, '') as f_app, coalesce(p_problem, '') as f_problem, coalesce(body.policy.principal.entityId, '') as f_user, coalesce(body.policy.decision, '') as f_decision, coalesce(body.policy.reason, '') as f_reason, strcontains(coalesce(p_error, ''), 'true') as f_error, strcontains(coalesce(p_tool_error, ''), 'true') as f_tool_error, strcontains(coalesce(body.policy.decision, ''), 'DENY') as f_denied | stats sortsLast(f_tool) as tool_name, sortsLast(f_user) as user_id, sortsLast(f_app) as app, max(f_denied) as denied, max(f_error) as errored, max(f_tool_error) as tool_error, (max(@timestamp) - min(@timestamp)) / 1000 as seconds by request_id | filter tool_name != '' | stats count(*) as calls, sum(denied) as rejected, sum(errored) - sum(denied) as failed, sum(tool_error) as tool_errors, avg(seconds) as avg_seconds, max(seconds) as slowest by tool_name | sort calls desc"}},
+            {"type": "log", "x": 0, "y": 23, "width": 24, "height": 6, "properties": {
+              "region": "${AWS::Region}", "title": "By user and app", "view": "table",
+              "query": "SOURCE '${GatewayLogGroup}' | parse body.requestBody /name=(?<p_tool>[A-Za-z0-9-]+___[A-Za-z0-9_-]+)/ | parse body.requestBody /arguments=[{](?<p_input>[\\s\\S]{0,500})/ | parse body.requestBody /clientInfo=[{]name=(?<p_app>[^,}]+)/ | parse body.responseBody /isError\"?[=:] *(?<p_tool_error>true)/ | parse @message /\"isError\": *(?<p_error>true), *\"log\": *\"(?<p_problem>[^\"]+)\"/ | fields coalesce(p_tool, '') as f_tool, coalesce(p_input, '') as f_input, coalesce(p_app, '') as f_app, coalesce(p_problem, '') as f_problem, coalesce(body.policy.principal.entityId, '') as f_user, coalesce(body.policy.decision, '') as f_decision, coalesce(body.policy.reason, '') as f_reason, strcontains(coalesce(p_error, ''), 'true') as f_error, strcontains(coalesce(p_tool_error, ''), 'true') as f_tool_error, strcontains(coalesce(body.policy.decision, ''), 'DENY') as f_denied | stats sortsLast(f_tool) as tool_name, sortsLast(f_user) as user_id, sortsLast(f_app) as app, max(f_denied) as denied, max(f_error) as errored, max(f_tool_error) as tool_error, (max(@timestamp) - min(@timestamp)) / 1000 as seconds by request_id | filter tool_name != '' | stats count(*) as calls, sum(denied) as rejected, sum(errored) - sum(denied) as failed, sum(tool_error) as tool_errors, avg(seconds) as avg_seconds, max(seconds) as slowest by user_id, app | sort calls desc"}},
+            {"type": "log", "x": 0, "y": 29, "width": 24, "height": 6, "properties": {
+              "region": "${AWS::Region}", "title": "Rejected by policy", "view": "table",
+              "query": "SOURCE '${GatewayLogGroup}' | parse body.requestBody /name=(?<p_tool>[A-Za-z0-9-]+___[A-Za-z0-9_-]+)/ | parse body.requestBody /arguments=[{](?<p_input>[\\s\\S]{0,500})/ | parse body.requestBody /clientInfo=[{]name=(?<p_app>[^,}]+)/ | parse body.responseBody /isError\"?[=:] *(?<p_tool_error>true)/ | parse @message /\"isError\": *(?<p_error>true), *\"log\": *\"(?<p_problem>[^\"]+)\"/ | fields coalesce(p_tool, '') as f_tool, coalesce(p_input, '') as f_input, coalesce(p_app, '') as f_app, coalesce(p_problem, '') as f_problem, coalesce(body.policy.principal.entityId, '') as f_user, coalesce(body.policy.decision, '') as f_decision, coalesce(body.policy.reason, '') as f_reason, strcontains(coalesce(p_error, ''), 'true') as f_error, strcontains(coalesce(p_tool_error, ''), 'true') as f_tool_error, strcontains(coalesce(body.policy.decision, ''), 'DENY') as f_denied | stats min(@timestamp) as t, sortsLast(f_user) as user_id, sortsLast(f_tool) as tool_name, sortsLast(f_reason) as reason, sortsLast(f_input) as input, max(f_denied) as denied by request_id | filter denied = 1 | fields fromMillis(t) as time | sort t desc | limit 50 | display time, user_id, tool_name, reason, input"}},
+            {"type": "log", "x": 0, "y": 35, "width": 14, "height": 6, "properties": {
+              "region": "${AWS::Region}", "title": "Problems, most common first", "view": "table",
+              "query": "SOURCE '${GatewayLogGroup}' | parse @message /\"isError\": *(?<p_error>true), *\"log\": *\"(?<p_problem>[^\"]+)\"/ | filter ispresent(p_problem) | stats count(*) as times, max(@timestamp) as t by p_problem as problem | fields fromMillis(t) as last_seen | sort times desc | display problem, times, last_seen"}},
+            {"type": "log", "x": 14, "y": 35, "width": 10, "height": 6, "properties": {
+              "region": "${AWS::Region}", "title": "Requests by type", "view": "table",
+              "query": "SOURCE '${GatewayLogGroup}' | parse @message /Received request for (?<request_type>[^ ]+) method/ | filter ispresent(request_type) | stats count(*) as requests by request_type | sort requests desc"}}
+          ]}
 
 Outputs:
   LogGroupName:

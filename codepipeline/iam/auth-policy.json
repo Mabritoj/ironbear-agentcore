@@ -118,6 +118,38 @@
       "Resource": "*"
     },
     {
+      "Sid": "CreateGatewayCdn",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateDistribution",
+        "cloudfront:CreateDistributionWithTags"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "GatewayCdn",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:GetDistribution",
+        "cloudfront:GetDistributionConfig",
+        "cloudfront:ListTagsForResource",
+        "cloudfront:TagResource",
+        "cloudfront:UntagResource"
+      ],
+      "Resource": "arn:aws:cloudfront::<YOUR_ACCOUNT_ID>:distribution/*"
+    },
+    {
+      "Sid": "DeleteGatewayCdn",
+      "Effect": "Allow",
+      "Action": "cloudfront:DeleteDistribution",
+      "Resource": "arn:aws:cloudfront::<YOUR_ACCOUNT_ID>:distribution/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/BACKUP": "ironbear-agentcore"
+        }
+      }
+    },
+    {
       "Sid": "DnsRecords",
       "Effect": "Allow",
       "Action": "route53:ChangeResourceRecordSets",
@@ -129,7 +161,9 @@
             "mail.<YOUR_DOMAIN>",
             "_dmarc.<YOUR_DOMAIN>",
             "sso.<YOUR_DOMAIN>",
-            "*.sso.<YOUR_DOMAIN>"
+            "*.sso.<YOUR_DOMAIN>",
+            "mcp.<YOUR_DOMAIN>",
+            "*.mcp.<YOUR_DOMAIN>"
           ]
         }
       }

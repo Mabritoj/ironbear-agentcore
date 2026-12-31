@@ -119,6 +119,19 @@
       "Resource": "*"
     },
     {
+      "Sid": "GatewayDashboard",
+      "Effect": "Allow",
+      "Action": [
+        "cloudwatch:PutDashboard",
+        "cloudwatch:GetDashboard",
+        "cloudwatch:DeleteDashboards",
+        "cloudwatch:TagResource",
+        "cloudwatch:UntagResource",
+        "cloudwatch:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:cloudwatch::<YOUR_ACCOUNT_ID>:dashboard/ironbear-agentcore-gateway"
+    },
+    {
       "Sid": "GatewayAlarm",
       "Effect": "Allow",
       "Action": [

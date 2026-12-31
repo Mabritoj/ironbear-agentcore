@@ -1,9 +1,15 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: AgentCore Gateway (MCP) with Cognito JWT inbound auth, response streaming and a policy engine
+Description: AgentCore Gateway (MCP) with Cognito JWT inbound auth, response streaming, a policy engine and its own domain
 
 Parameters:
   GatewayName:
     Type: String
+  DomainName:
+    Type: String
+    Description: Apex domain the gateway's address sits under, mcp.<DomainName> (e.g. ironbear.dev)
+  HostedZoneId:
+    Type: String
+    Description: Route53 hosted zone ID for DomainName
   CognitoDiscoveryUrl:
     Type: String
   CognitoClientId:
@@ -61,6 +67,11 @@ Resources:
 
   Gateway:
     Type: AWS::BedrockAgentCore::Gateway
+    Metadata:
+      # cfn-lint 1.58, the newest SAM CLI allows, doesn't know DomainOverride yet. Remove this once it does.
+      cfn-lint:
+        config:
+          ignore_checks: [E3002]
     Properties:
       Name: !Ref GatewayName
       Description: ironbear-agentcore gateway
@@ -77,6 +88,10 @@ Resources:
             - '2026-07-28'
           StreamingConfiguration:
             EnableResponseStreaming: true
+      # The address the gateway gives clients when they sign in. Without this it names its own amazonaws.com one, and a
+      # client that came through mcp.<DomainName> is sent there. AWS doesn't serve the domain: the distribution below does.
+      DomainOverride:
+        DefaultDomain: !Sub 'mcp.${DomainName}'
       AuthorizerType: CUSTOM_JWT
       AuthorizerConfiguration:
         CustomJWTAuthorizer:
@@ -86,6 +101,79 @@ Resources:
       PolicyEngineConfiguration:
         Arn: !GetAtt PolicyEngine.PolicyEngineArn
         Mode: !Ref PolicyEngineMode
+
+  # CloudFront only takes certificates from us-east-1.
+  GatewayCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Sub 'mcp.${DomainName}'
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Sub 'mcp.${DomainName}'
+          HostedZoneId: !Ref HostedZoneId
+
+  # Passes everything but the icon to the gateway, uncached. The gateway's own address keeps working and checks the same sign-in.
+  GatewayDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub 'mcp.${DomainName} - ${GatewayName}'
+        Aliases:
+          - !Sub 'mcp.${DomainName}'
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        ViewerCertificate:
+          AcmCertificateArn: !Ref GatewayCertificate
+          SslSupportMethod: sni-only
+          MinimumProtocolVersion: TLSv1.2_2021
+        Origins:
+          - Id: Gateway
+            DomainName: !Select [2, !Split ['/', !GetAtt Gateway.GatewayUrl]]
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+              # Seconds to wait for the gateway to answer. Image calls are slow; this is the most CloudFront allows
+              # without a quota increase.
+              OriginReadTimeout: 120
+          - Id: Website
+            DomainName: !Ref DomainName
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+        # The gateway has no icon of its own, so a client that asks this address for one gets the website's.
+        CacheBehaviors:
+          - PathPattern: /favicon.ico
+            TargetOriginId: Website
+            ViewerProtocolPolicy: https-only
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # AWS managed "CachingOptimized"
+        DefaultCacheBehavior:
+          TargetOriginId: Gateway
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # AWS managed "CachingDisabled"
+          # AWS managed "AllViewerExceptHostHeader": sends the sign-in token on, but the gateway needs its own Host.
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+
+  GatewayDomainRecords:
+    Type: AWS::Route53::RecordSetGroup
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      RecordSets:
+        # Z2FDTNDATAQYW2 is the fixed zone ID of every CloudFront alias target.
+        - Name: !Sub 'mcp.${DomainName}'
+          Type: A
+          AliasTarget:
+            HostedZoneId: Z2FDTNDATAQYW2
+            DNSName: !GetAtt GatewayDistribution.DomainName
+        - Name: !Sub 'mcp.${DomainName}'
+          Type: AAAA
+          AliasTarget:
+            HostedZoneId: Z2FDTNDATAQYW2
+            DNSName: !GetAtt GatewayDistribution.DomainName
 
 Outputs:
   GatewayUrl:
